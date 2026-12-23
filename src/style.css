@@ -58,6 +58,7 @@ h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 .badge.live { color: var(--live); }
 .badge.near { color: var(--near); }
 .badge.hist { color: var(--hist); }
+.badge.static { color: #9fd0ea; }
 .top-actions { display: flex; gap: 0.4rem; }
 
 .panel {
@@ -97,8 +98,8 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
 
 .radar-panel {
   position: absolute; left: 50%; bottom: 11.55rem; transform: translateX(-50%);
-  width: min(400px, calc(100vw - 24rem));
-  max-height: min(26vh, 200px);
+  width: min(520px, calc(100vw - 24rem));
+  max-height: min(48vh, 430px);
   overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 0.45rem 0.6rem 0.4rem; z-index: 4;
@@ -107,7 +108,9 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
 .radar-head button {
   width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 999px; line-height: 1; font-size: 1.15rem;
 }
-.radar-panel img { width: 100%; height: auto; max-height: 92px; object-fit: cover; object-position: left center; display: block; border-radius: 8px; background: #000; }
+.radar-switch { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0; }
+.radar-switch button { font-size: 0.7rem; padding: 0.22rem 0.5rem; }
+.radar-panel img { width: 100%; height: auto; max-height: 250px; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
 .radar-panel .hint { font-size: 0.72rem; margin: 0.3rem 0 0; }
 
 .player {
@@ -130,6 +133,33 @@ dialog::backdrop { background: rgba(0,0,0,0.55); }
 dialog ul { padding-left: 1.1rem; color: var(--muted); }
 dialog a { color: var(--accent); }
 dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
+.audit-dialog {
+  width: min(920px, calc(100vw - 1.2rem));
+  max-height: min(88vh, 860px);
+  padding: 0.8rem 0.95rem 1rem;
+}
+.audit-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.6rem;
+  position: sticky; top: 0; background: #0c121a; z-index: 1; padding-bottom: 0.35rem;
+}
+.audit-head h2 { margin: 0; font-size: 1.05rem; letter-spacing: 0; text-transform: none; color: var(--text); }
+.audit-head button { width: 1.9rem; height: 1.9rem; padding: 0; font-size: 1.2rem; }
+.audit-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; justify-content: space-between; margin: 0.6rem 0; }
+.audit-toolbar .field { flex: 1; min-width: 180px; margin: 0; }
+.download-link { color: var(--accent); font-size: 0.82rem; }
+.audit-legend { color: var(--muted); font-size: 0.78rem; }
+.audit-card {
+  border: 1px solid var(--line); border-radius: 12px; padding: 0.7rem 0.8rem; margin: 0.65rem 0;
+  background: rgba(10, 16, 24, 0.7);
+}
+.audit-card h3 { margin: 0.25rem 0 0.1rem; }
+.audit-card h4 { margin: 0.55rem 0 0.2rem; font-size: 0.78rem; color: var(--muted); }
+.audit-card details { margin-top: 0.4rem; }
+.audit-card summary { cursor: pointer; color: var(--accent); }
+.table-wrap { overflow: auto; max-height: 220px; margin: 0.35rem 0; }
+.audit-card table { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
+.audit-card th, .audit-card td { border-bottom: 1px solid var(--line); text-align: left; padding: 0.22rem 0.3rem; vertical-align: top; }
+.audit-card code { font-size: 0.66rem; word-break: break-all; }
 
 @media (max-width: 860px) {
   .topbar {
@@ -150,7 +180,8 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .badge-short { display: inline; }
   .badge-long { display: none; }
   .top-actions { margin-left: auto; }
-  .top-actions button { padding: 0.28rem 0.55rem; font-size: 0.78rem; }
+  .top-actions button { padding: 0.28rem 0.55rem; font-size: 0.72rem; }
+  #btn-audit { max-width: 7.4rem; }
   .mobile-bar {
     display: flex;
     position: absolute;
@@ -188,8 +219,9 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     bottom: 13.5rem;
     transform: none;
     width: auto;
-    max-height: 28vh;
+    max-height: 36vh;
   }
+  .audit-dialog { width: calc(100vw - 0.8rem); max-height: 86vh; }
   #seismogram { height: 64px; }
   .player { padding: 0.5rem 0.65rem 0.45rem; }
 }

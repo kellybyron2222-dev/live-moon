@@ -1,0 +1,1735 @@
+{
+ "schema": "live-moon/provenance/v1",
+ "generated_utc": "2026-12-23T23:32:02Z",
+ "generator": "pipeline/16_build_provenance.py",
+ "purpose": "Full auditability of every dataset: origin, sources, retrieval, checksums, processing, verification and caveats (requested by Byron Kelly; post-MVP feature).",
+ "checksum_policy": {
+  "raw_files": "MD5 and byte size computed from files on disk in raw/ and pipeline/raw/ at generation time.",
+  "shipped_files": "SHA-256 and byte size computed from files in public/data/ at generation time.",
+  "retrieved_utc": "Where the pipelines did not record download times, retrieved_utc is approximated by the raw file modification time.",
+  "verify": "Recompute md5sum / sha256sum on the listed paths and compare."
+ },
+ "status_legend": {
+  "live": "Fetched or computed for the current time",
+  "near-live": "Pre-baked ephemeris with generation timestamp; tracking-fitted plus predicted",
+  "historic": "Archived mission data",
+  "static": "Reference map products"
+ },
+ "honesty": "No seismometer is operating on the Moon (Apollo PSE shut down Sept 30, 1977). Only the astronomy is computed live; spacecraft positions are pre-baked ephemerides; all geophysics is historic.",
+ "raw_md5_cross_checks": [
+  {
+   "file": "raw/lmm3/lroc_color_2k.jpg",
+   "recorded_md5": "7b62dd26e37155ab43057ecb81d5bfaa",
+   "computed_md5": "7b62dd26e37155ab43057ecb81d5bfaa",
+   "match": true
+  },
+  {
+   "file": "raw/lmm3/ldem_4_uint.tif",
+   "recorded_md5": "57582c4a941f41115f7782c3635ea215",
+   "computed_md5": "57582c4a941f41115f7782c3635ea215",
+   "match": true
+  },
+  {
+   "file": "raw/lmm3/gggrx_0900c_boug_l600.img",
+   "recorded_md5": "26e9bb21ccef60c20d8353210716496a",
+   "computed_md5": "26e9bb21ccef60c20d8353210716496a",
+   "match": true
+  },
+  {
+   "file": "raw/lmm3/GRAILCrustalThicknessArchive.zip",
+   "recorded_md5": "88467d4cf4960ab7416e36a79d4f2da7",
+   "computed_md5": "88467d4cf4960ab7416e36a79d4f2da7",
+   "match": true
+  },
+  {
+   "file": "raw/lmm3/CE4_LF_62.mat",
+   "recorded_md5": "f8e4f32ab1f1176862a26bcd4de757f7",
+   "computed_md5": "f8e4f32ab1f1176862a26bcd4de757f7",
+   "match": true
+  }
+ ],
+ "datasets": [
+  {
+   "id": "astronomy_live",
+   "name": "Live lunar geometry: phase, illumination, terminator, libration, sub-Earth and sub-solar points, distance",
+   "status": "live",
+   "agency_and_citation": "astronomy-engine JS library (Don Cross, MIT license, v2.1.19 per credits.json); computed in the browser for the current clock time. Cross-checked against JPL Horizons (Moon 301) and NASA SVS Dial-a-Moon.",
+   "source_urls": [
+    "https://github.com/cosinekitty/astronomy",
+    "https://ssd.jpl.nasa.gov/api/horizons.api",
+    "https://svs.gsfc.nasa.gov/api/dialamoon/"
+   ],
+   "retrieved_utc": null,
+   "retrieved_note": "No data file: values are computed client-side at view time.",
+   "raw_files": [
+    {
+     "filename": "horizons_all_bodies.txt",
+     "bytes": 67473,
+     "md5": "c29785d8120edf1d0ea30e92d2f372f7",
+     "mtime_utc": "2026-12-18T13:09:39Z"
+    },
+    {
+     "filename": "hz_obs.txt",
+     "bytes": 7541,
+     "md5": "3ef5b9b3a6539aeb1928341d2dc0a57f",
+     "mtime_utc": "2026-12-18T13:09:37Z"
+    },
+    {
+     "filename": "dam.json",
+     "bytes": 1977,
+     "md5": "063a98edd2ef554122e04be5f025d660",
+     "mtime_utc": "2026-12-18T13:09:41Z"
+    }
+   ],
+   "raw_note": "Reference Horizons and Dial-a-Moon responses saved in the project root during the Dec 7, 2026 source checks.",
+   "shipped_files": [],
+   "shipped_note": "No shipped data file; implemented in the app source (src/astronomy.ts in the live-moon repo).",
+   "pipeline_scripts": [],
+   "coordinate_convention": "Planetocentric latitude, east-positive longitude; app stores 0..360 E. Sub-Earth point equals the optical libration (astronomy-engine Libration elon/elat).",
+   "processing_steps": [
+    "astronomy-engine MoonPhase, Illumination, Libration for the current Date",
+    "Rotate Moon->Earth and Moon->Sun vectors from EQJ into the Moon body-fixed frame using astronomy-engine IAU rotation axis angles",
+    "Convert body-fixed vectors to selenographic lat/lon for sub-Earth and sub-solar points"
+   ],
+   "verification_checks": [
+    "Repo unit test: sub-Earth lon/lat from the body-fixed rotation matches astronomy-engine Libration elon/elat within 0.05 deg at 2026-12-23T22:00Z",
+    "sources.md (Dec 7, 2026 20:00 UTC): Horizons illuminated fraction 1.52% and Dial-a-Moon phase 1.52; Horizons ObsSub-LON 3.576 vs Dial-a-Moon subearth_lon 3.571; Dial-a-Moon subsolar_lon -163.155 = Horizons SunSub-LON 196.845 - 360"
+   ],
+   "caveats": [
+    "Computed ephemeris, not an observation or image of the Moon.",
+    "Horizons and Dial-a-Moon cannot be called from the browser (no usable CORS header), so they are reference checks only."
+   ]
+  },
+  {
+   "id": "apollo_seismic_catalog",
+   "name": "Apollo Seismic Event Catalog (Weber PDART expanded Nakamura catalog) with locations, deep-moonquake clusters and station positions",
+   "status": "historic",
+   "agency_and_citation": "Renee C. Weber (NASA MSFC, PDART); original catalog Yosio Nakamura (UT Austin); NASA PDS Geosciences Node. Locations: Nakamura 1979 (shallow), Nakamura 1983 (artificial impacts), Nakamura 2005 (deep clusters), Lognonne et al. 2003, Gagnepian et al. 2006. Stations: EarthScope FDSN station service, network XA.",
+   "source_urls": [
+    "https://pds-geosciences.wustl.edu/lunar/urn-nasa-pds-apollo_seismic_event_catalog/data/",
+    "https://service.earthscope.org/fdsnws/station/1/query?network=XA&station=S11,S12,S14,S15,S16&level=station&format=text"
+   ],
+   "retrieved_utc": "2026-12-23T22:30:06Z",
+   "retrieved_note": "Download time approximated by the raw file modification time (box clock, converted to UTC).",
+   "raw_files": [
+    {
+     "filename": "pipeline/raw/chan_S12.txt",
+     "bytes": 3727,
+     "md5": "8ef04d31788b041f4a6e650b8bcb99cf",
+     "mtime_utc": "2026-12-23T22:30:23Z"
+    },
+    {
+     "filename": "pipeline/raw/chan_S14.txt",
+     "bytes": 1982,
+     "md5": "00867c873fda2a8b08097f548fad7c5e",
+     "mtime_utc": "2026-12-23T22:30:24Z"
+    },
+    {
+     "filename": "pipeline/raw/chan_S15.txt",
+     "bytes": 2814,
+     "md5": "853b7250a35a6c0fc62220ff1ea8bb29",
+     "mtime_utc": "2026-12-23T22:30:24Z"
+    },
+    {
+     "filename": "pipeline/raw/chan_S16.txt",
+     "bytes": 2809,
+     "md5": "829ff5b678184c296e030eb4b055af98",
+     "mtime_utc": "2026-12-23T22:30:24Z"
+    },
+    {
+     "filename": "pipeline/raw/gagnepian_2006_catalog.csv",
+     "bytes": 3405,
+     "md5": "abd9a29fbb9214327de92a70eb2cbdcf",
+     "mtime_utc": "2026-12-23T22:30:11Z"
+    },
+    {
+     "filename": "pipeline/raw/gagnepian_2006_catalog.xml",
+     "bytes": 22170,
+     "md5": "16c9e381e99c1c388378be3767450a3c",
+     "mtime_utc": "2026-12-23T22:30:11Z"
+    },
+    {
+     "filename": "pipeline/raw/levent.1008weber.csv",
+     "bytes": 890253,
+     "md5": "b62b8f9543897c5c9a10fa3192b75a5c",
+     "mtime_utc": "2026-12-23T22:30:09Z"
+    },
+    {
+     "filename": "pipeline/raw/levent.1008weber.xml",
+     "bytes": 39107,
+     "md5": "117756a1f289a7617d7f8ffc76388804",
+     "mtime_utc": "2026-12-23T22:30:08Z"
+    },
+    {
+     "filename": "pipeline/raw/lognonne_2003_catalog.csv",
+     "bytes": 5832,
+     "md5": "11f060198f284c580134e28376058d5d",
+     "mtime_utc": "2026-12-23T22:30:11Z"
+    },
+    {
+     "filename": "pipeline/raw/lognonne_2003_catalog.xml",
+     "bytes": 28629,
+     "md5": "77ff0b037a2dae114b3d5d2442e2a948",
+     "mtime_utc": "2026-12-23T22:30:11Z"
+    },
+    {
+     "filename": "pipeline/raw/moonquake_catalog_desc.pdf",
+     "bytes": 679087,
+     "md5": "9c72d57f81d88154f7cee74ec3c223cd",
+     "mtime_utc": "2026-12-23T22:30:06Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1979_sm_locations.csv",
+     "bytes": 933,
+     "md5": "65b4115589881225d9c64621734077ef",
+     "mtime_utc": "2026-12-23T22:30:10Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1979_sm_locations.xml",
+     "bytes": 21927,
+     "md5": "e5dd776e39e04ec2ca6f0bd137003cc9",
+     "mtime_utc": "2026-12-23T22:30:10Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1983_ai_locations.csv",
+     "bytes": 330,
+     "md5": "66c5247feeac53e89fef3808bcfd6946",
+     "mtime_utc": "2026-12-23T22:30:10Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1983_ai_locations.xml",
+     "bytes": 20748,
+     "md5": "411f717423e708edff7f4841bf5e1578",
+     "mtime_utc": "2026-12-23T22:30:10Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1983_m_arrivals.csv",
+     "bytes": 2717,
+     "md5": "c7dd2d601d7e606ac3fb0d129a625a20",
+     "mtime_utc": "2026-12-23T22:30:12Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_1983_m_arrivals.xml",
+     "bytes": 22157,
+     "md5": "8c4d0e83c408ceb1507527186071b60b",
+     "mtime_utc": "2026-12-23T22:30:12Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_2005_dm_locations.csv",
+     "bytes": 3651,
+     "md5": "f2d007d1c52953b7302a45a80357d917",
+     "mtime_utc": "2026-12-23T22:30:09Z"
+    },
+    {
+     "filename": "pipeline/raw/nakamura_2005_dm_locations.xml",
+     "bytes": 20676,
+     "md5": "852fd1cf95b8caa3e6e9d44198ebf2e0",
+     "mtime_utc": "2026-12-23T22:30:09Z"
+    },
+    {
+     "filename": "pipeline/raw/xa_apollo_stations.txt",
+     "bytes": 653,
+     "md5": "87d95caaed865d65451f219f4f9783d8",
+     "mtime_utc": "2026-12-23T22:39:27Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/events.json",
+     "bytes": 2457224,
+     "sha256": "17713e10f4d1a679a7acd2ddbae6d58a3270f715f5c96b1322622abf6f74ca0a"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/03_build_catalog.py (sha256 84af41c21de31f80...)",
+    "pipeline/processed_index.json (sha256 b4e5f8afa4ddc983...)"
+   ],
+   "coordinate_convention": "{\"latitude\": \"planetocentric degrees north, -90..+90\", \"longitude\": \"EAST-POSITIVE, 0..360 degrees (source files use east-positive -180..+180; converted with lon % 360)\", \"depth_km\": \"kilometres below the lunar surface; 0 for impacts; for deep moonquakes = depth of the event's cluster (Nakamura 2005)\", \"body\": \"Moon, mean sphere; positions as published (Apollo tracking / Nakamura epicentres)\"}",
+   "processing_steps": [
+    "Parse levent.1008weber.csv event list (1969-1977) and map T2 class codes to event types",
+    "Attach artificial-impact locations/times (Nakamura 1983; Apollo 16 S-IVB from Lognonne 2003), shallow-moonquake locations (Nakamura 1979), deep-cluster locations and depths (Nakamura 2005), located impacts/shallow events (Gagnepian 2006, Lognonne 2003)",
+    "Convert source longitudes from east-positive -180..+180 to east-positive 0..360 (lon % 360)",
+    "Deep-moonquake depth = depth of the event's Nakamura 2005 cluster; impacts depth 0",
+    "Attach station coordinates from the EarthScope XA station list; link processed recordings (processed_index.json) to catalog events",
+    "Write columnar JSON (events.columns + events.rows)"
+   ],
+   "verification_checks": [
+    "events.json counts: 13057 events; recomputed located events (lat not null): 5164",
+    "by_type: {\"deep_moonquake_unclassified\": 317, \"meteoroid_impact\": 1743, \"deep_moonquake\": 7082, \"unclassified\": 3323, \"artificial_impact\": 9, \"shallow_moonquake\": 28, \"short_period_event\": 255, \"thermal_moonquake_suspected\": 266, \"special_event\": 34}",
+    "deep_moonquake_clusters: 106; events_with_recordings: 14",
+    "Cluster A1 listed at 15.7S, 323.4E, depth 867 km (matches Nakamura 2005 table as recorded in sources.md)",
+    "9 artificial impacts present (Nakamura 1983 table lists 8; Apollo 16 S-IVB added from Lognonne 2003)"
+   ],
+   "caveats": [
+    "Times are UTC as recorded on Earth; Nakamura 1983 notes actual times on the Moon were ~1.3 s earlier.",
+    "Most events have no published location; unlocated events are stored with null lat/lon.",
+    "Deep-moonquake depths are cluster depths, not individual-event depths; some cluster depths are flagged assumed.",
+    "Catalog classifications are those of the source catalog; 3,323 events are unclassified."
+   ]
+  },
+  {
+   "id": "apollo_seismic_waveforms_audio",
+   "name": "Apollo Passive Seismic Experiment waveforms: cleaned seismogram traces and sonified audio",
+   "status": "historic",
+   "agency_and_citation": "Apollo Passive Seismic Experiment (1969-1977), network XA, stations S12/S14/S15/S16, via EarthScope FDSN dataselect; DOI 10.7914/SN/XA_1969.",
+   "source_urls": [
+    "https://service.earthscope.org/fdsnws/dataselect/1/query?network=XA&station=S11,S12,S14,S15,S16&start=...&end=..."
+   ],
+   "retrieved_utc": "2026-12-23T22:30:30Z",
+   "retrieved_note": "Download time approximated by the miniSEED file modification times.",
+   "raw_files": [
+    {
+     "filename": "pipeline/raw/mseed/a12_lm.mseed",
+     "bytes": 397312,
+     "md5": "09d0cf71bd027dbc4a98aa74c9929e38",
+     "mtime_utc": "2026-12-23T22:34:08Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a12lm.mseed",
+     "bytes": 471040,
+     "md5": "2e204dd52a1d14b2caee17e0307c3276",
+     "mtime_utc": "2026-12-23T22:30:37Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a13_sivb.mseed",
+     "bytes": 393216,
+     "md5": "f0d86003cab95d5e999eebc3b76d80bd",
+     "mtime_utc": "2026-12-23T22:34:11Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a13sivb.mseed",
+     "bytes": 413696,
+     "md5": "46c84f17c9ecc002370db498bad88faf",
+     "mtime_utc": "2026-12-23T22:30:36Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a14_lm.mseed",
+     "bytes": 778240,
+     "md5": "e21ccd8f8cc3ba656c9cf2b55aef915c",
+     "mtime_utc": "2026-12-23T22:34:14Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a14_sivb.mseed",
+     "bytes": 327680,
+     "md5": "d5c92b48fe3e89c6a85c0925b7f385f5",
+     "mtime_utc": "2026-12-23T22:34:05Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a14lm.mseed",
+     "bytes": 835584,
+     "md5": "9706f23b7d78a0517a713e293ace1b5d",
+     "mtime_utc": "2026-12-23T22:30:37Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a14sivb.mseed",
+     "bytes": 344064,
+     "md5": "ce72031666ba3525d002114c537e0552",
+     "mtime_utc": "2026-12-23T22:30:30Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a15_lm.mseed",
+     "bytes": 1224704,
+     "md5": "836360a96db0a1822b1381d41bedb2ce",
+     "mtime_utc": "2026-12-23T22:34:20Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a15_sivb.mseed",
+     "bytes": 561152,
+     "md5": "ee40b5a2c48e283da080dbcf891d44a7",
+     "mtime_utc": "2026-12-23T22:34:18Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a15lm.mseed",
+     "bytes": 1306624,
+     "md5": "aeb92cdcafe366d3f2fa12d0e10525e5",
+     "mtime_utc": "2026-12-23T22:30:39Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a15sivb.mseed",
+     "bytes": 602112,
+     "md5": "54ea8ba2e7c1acfedde70996f74d01ec",
+     "mtime_utc": "2026-12-23T22:30:36Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a16_sivb.mseed",
+     "bytes": 950272,
+     "md5": "1208d69b8a778f6c1957f8d5c564b789",
+     "mtime_utc": "2026-12-23T22:34:23Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a16sivb.mseed",
+     "bytes": 987136,
+     "md5": "67f5d7bae268405c6bdf3ceae33b661b",
+     "mtime_utc": "2026-12-23T22:30:36Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a17_lm.mseed",
+     "bytes": 1286144,
+     "md5": "f5bfc13e0727d0005a2d023edc2ee0a1",
+     "mtime_utc": "2026-12-23T22:34:29Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a17_sivb.mseed",
+     "bytes": 1286144,
+     "md5": "efa3e4f7e91f82efb79b33ae5518d866",
+     "mtime_utc": "2026-12-23T22:34:26Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a17lm.mseed",
+     "bytes": 1388544,
+     "md5": "fdf4248500efbb72aee3918c6208a23a",
+     "mtime_utc": "2026-12-23T22:30:37Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/a17sivb.mseed",
+     "bytes": 1384448,
+     "md5": "36852afcb894c2d898d0be00755e9768",
+     "mtime_utc": "2026-12-23T22:30:38Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmq_a1_1975_086.mseed",
+     "bytes": 1024000,
+     "md5": "1a2232cb74f2703e228ac720bc0ee4ce",
+     "mtime_utc": "2026-12-23T22:34:49Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmq_a1_1975_276.mseed",
+     "bytes": 958464,
+     "md5": "8e8818b15691411b74e9f05af18f170a",
+     "mtime_utc": "2026-12-23T22:34:58Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmq_a1_1975_304.mseed",
+     "bytes": 1011712,
+     "md5": "27121a8d8168ecc93590329e4073e0e9",
+     "mtime_utc": "2026-12-23T22:34:47Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmq_a1_1976_238.mseed",
+     "bytes": 1163264,
+     "md5": "466b688fb48b0e6274d6429515fa2d4a",
+     "mtime_utc": "2026-12-23T22:34:54Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmq_a6_1976_211.mseed",
+     "bytes": 1019904,
+     "md5": "ba43de3c7980b20c968aa348077870f2",
+     "mtime_utc": "2026-12-23T22:35:01Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa1_1973060.mseed",
+     "bytes": 1150976,
+     "md5": "21a0d3e9ab7c0092026d66875c546910",
+     "mtime_utc": "2026-12-23T22:31:24Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa1_1975086.mseed",
+     "bytes": 1253376,
+     "md5": "10da087d54d4db149292001be797ba57",
+     "mtime_utc": "2026-12-23T22:33:14Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa1_1975276.mseed",
+     "bytes": 1159168,
+     "md5": "576cd677be66ed1445ae24cac889da8a",
+     "mtime_utc": "2026-12-23T22:31:25Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa1_1975304.mseed",
+     "bytes": 1142784,
+     "md5": "2770a85242aacc2932b8771eb5a8b6ca",
+     "mtime_utc": "2026-12-23T22:33:13Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa1_1976238.mseed",
+     "bytes": 1400832,
+     "md5": "ceb06e1f74246b2ce838fb16c0079507",
+     "mtime_utc": "2026-12-23T22:33:15Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/dmqa6_1976211.mseed",
+     "bytes": 1142784,
+     "md5": "a2668635b606742c642aecf0766fc1a2",
+     "mtime_utc": "2026-12-23T22:31:24Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/mi1972135.mseed",
+     "bytes": 1454080,
+     "md5": "5bf07b004160b91e7ff6bb942fc6d9d4",
+     "mtime_utc": "2026-12-23T22:31:27Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/mi_1972_135.mseed",
+     "bytes": 1249280,
+     "md5": "991c749f8f6a0fd4c2fe5b12a21e7ad3",
+     "mtime_utc": "2026-12-23T22:34:45Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm1971072.mseed",
+     "bytes": 1613824,
+     "md5": "9c380050c25f69cb80a70c33ca92ceaa",
+     "mtime_utc": "2026-12-23T22:31:25Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm1971107.mseed",
+     "bytes": 888832,
+     "md5": "842706d73124b548819455f734ae0a05",
+     "mtime_utc": "2026-12-23T22:31:25Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm1974192.mseed",
+     "bytes": 1556480,
+     "md5": "1457bdfabd26fdc08c4d4a3be2399e66",
+     "mtime_utc": "2026-12-23T22:31:25Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm1975003.mseed",
+     "bytes": 1474560,
+     "md5": "33505903fabf3f1c1ba6a5cd4ccd9718",
+     "mtime_utc": "2026-12-23T22:31:25Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm_1971_107.mseed",
+     "bytes": 749568,
+     "md5": "e51794f32ba1c22f78e74f71d427504f",
+     "mtime_utc": "2026-12-23T22:34:41Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm_1973_072.mseed",
+     "bytes": 1335296,
+     "md5": "a902c8c5223b651903507da7f3556f41",
+     "mtime_utc": "2026-12-23T22:34:32Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm_1974_192.mseed",
+     "bytes": 1290240,
+     "md5": "1d726e12f6021965bdfefa7a770ddcda",
+     "mtime_utc": "2026-12-23T22:34:39Z"
+    },
+    {
+     "filename": "pipeline/raw/mseed/sm_1975_003.mseed",
+     "bytes": 1241088,
+     "md5": "20161836c2dd397124c9688156095aba",
+     "mtime_utc": "2026-12-23T22:34:36Z"
+    }
+   ],
+   "raw_note": "Some events were downloaded twice under two file-name styles (e.g. a14_sivb.mseed and a14sivb.mseed); all cached files are listed.",
+   "shipped_files": [
+    {
+     "path": "public/data/traces/a12_lm_S12.json",
+     "bytes": 23801,
+     "sha256": "4b0967f3c5cffdbcb6f07a3921431dc6a3fe6a8e4f2af5a68c429a4293623666"
+    },
+    {
+     "path": "public/data/traces/a13_sivb_S12.json",
+     "bytes": 23794,
+     "sha256": "7a2e67bb630c0a3e986505b79fb12c191aa9cbf45ad88307896efdb0d063e6cb"
+    },
+    {
+     "path": "public/data/traces/a14_lm_S14.json",
+     "bytes": 23801,
+     "sha256": "093bb95bc1ac1858139beb283a6160bbb63ee640032b1f95adb740032dfa49b1"
+    },
+    {
+     "path": "public/data/traces/a14_sivb_S12.json",
+     "bytes": 23667,
+     "sha256": "9b201b0470a6322c3c9858dac7892fd4dbaec76068ae9af2a0de88affb806ee0"
+    },
+    {
+     "path": "public/data/traces/a14_sivb_S12_MH1.json",
+     "bytes": 23781,
+     "sha256": "5553fdddaec1a18aa6acda36666de570272a7e268cf83ae7d465f651cb4e4f99"
+    },
+    {
+     "path": "public/data/traces/a15_lm_S15.json",
+     "bytes": 23811,
+     "sha256": "9371452db3332c5e3b80bb38e717522da7cc1cbd50a3e7040f2bda1c5c2690a5"
+    },
+    {
+     "path": "public/data/traces/a15_lm_S15_MH2.json",
+     "bytes": 23832,
+     "sha256": "66f948de5907eae7d24b5e79f5b39f8517b10934dfb755a3878a8b2b6c9696b0"
+    },
+    {
+     "path": "public/data/traces/a15_sivb_S12.json",
+     "bytes": 23825,
+     "sha256": "7819188d97c6c0dcfa0f9cda933958a8da7cf526acc8ad24b95fa1b9c8af5fdb"
+    },
+    {
+     "path": "public/data/traces/a15_sivb_S14.json",
+     "bytes": 23822,
+     "sha256": "96f852933b8ca213bfdfc1209329fd19327486f5c517c47fe84df07331fe72f8"
+    },
+    {
+     "path": "public/data/traces/a16_sivb_S12.json",
+     "bytes": 23809,
+     "sha256": "6f6025c08c0e088616d78c7520140f41cab814d49fa8951a97ba3209ab3ca8dd"
+    },
+    {
+     "path": "public/data/traces/a16_sivb_S14.json",
+     "bytes": 23813,
+     "sha256": "dcf37197f2ae38cc0305f57c1e310738f5b44a77691338c344854b02754c23f6"
+    },
+    {
+     "path": "public/data/traces/a16_sivb_S15.json",
+     "bytes": 23797,
+     "sha256": "60b214838d3ffd1c01e0d4e96dd12a3992e52324d593262476d2877ccfa66b2e"
+    },
+    {
+     "path": "public/data/traces/a17_lm_S12.json",
+     "bytes": 23793,
+     "sha256": "f688e5b6cd68763b3322f3a818f7db070d6f166891a5c8342129254565e5492c"
+    },
+    {
+     "path": "public/data/traces/a17_sivb_S12.json",
+     "bytes": 23785,
+     "sha256": "7a8b2ebc55d84bbae007cb78a6cc6b9ce388f79cf1d0035b4bb90397b7120e7b"
+    },
+    {
+     "path": "public/data/traces/a17_sivb_S15.json",
+     "bytes": 23793,
+     "sha256": "49b27bd3ad01db3e17fcd48bc0df57606011d6f46d7da67bd6ac638d5fef5919"
+    },
+    {
+     "path": "public/data/traces/a17_sivb_S16.json",
+     "bytes": 23783,
+     "sha256": "89869bac0b4f01ec502a74ecbabb29af43e87f2a8d8bf99d954bbf28e719ceba"
+    },
+    {
+     "path": "public/data/traces/dmq_a1_1975_304_S14.json",
+     "bytes": 23719,
+     "sha256": "f5146581bac81e280cf95a4025bdd4ae0f73a47c928302dee11d7fa2e096bb8f"
+    },
+    {
+     "path": "public/data/traces/sm_1971_107_S12.json",
+     "bytes": 23801,
+     "sha256": "f46856f733854271aedb08be398a80d53c6bef8c4abded9a86f6a8180becde8a"
+    },
+    {
+     "path": "public/data/traces/sm_1971_107_S14.json",
+     "bytes": 23666,
+     "sha256": "2bfeae3ca3265ae8fdb084c5c77ae55fb77cde10e69ad34cba03b1ee32ef5af7"
+    },
+    {
+     "path": "public/data/traces/sm_1973_072_S12.json",
+     "bytes": 23836,
+     "sha256": "0e4fc256955267a3c25f4aa92a74ea9c39a06d70b86fca7732c0b6da3d93c398"
+    },
+    {
+     "path": "public/data/traces/sm_1973_072_S14.json",
+     "bytes": 23640,
+     "sha256": "139f0bac79461d81c86ec91a4116f7538c00d3e051213094f36a7b7f5ac987b3"
+    },
+    {
+     "path": "public/data/traces/sm_1973_072_S16.json",
+     "bytes": 23814,
+     "sha256": "57bd8c97e243ba2e2081547f521bebe173352d4f3fa4305a69de3998045d5aaa"
+    },
+    {
+     "path": "public/data/traces/sm_1974_192_S14.json",
+     "bytes": 23614,
+     "sha256": "cb8661431e598afc80012988dd7bb469fe609c43053177367389b38f8fd31004"
+    },
+    {
+     "path": "public/data/traces/sm_1975_003_S14.json",
+     "bytes": 23652,
+     "sha256": "de6208eb12923b3459c020a56b871185efc82ae6181be35af275d35fcde384bd"
+    },
+    {
+     "path": "public/data/audio/a12_lm_S12.opus",
+     "bytes": 149307,
+     "sha256": "7e12a53f1406df8a578fdf7dc8b07ee1e88781b93bb819111e967561c8458068"
+    },
+    {
+     "path": "public/data/audio/a13_sivb_S12.opus",
+     "bytes": 140880,
+     "sha256": "493f664bf42639618663d735240aff37a48bdc8f36bfe11fd5c424d05ef84fa1"
+    },
+    {
+     "path": "public/data/audio/a14_lm_S14.opus",
+     "bytes": 111392,
+     "sha256": "c28549dc552d885a8e1139492dd1446d8a0b66abd000eaf9683d0c5b4317fbe3"
+    },
+    {
+     "path": "public/data/audio/a14_sivb_S12.opus",
+     "bytes": 130942,
+     "sha256": "e098ce73a53e38f3b0822c60f18f7d3c26233fdc9cd6b62f006b96f5df16d8c6"
+    },
+    {
+     "path": "public/data/audio/a14_sivb_S12_MH1.opus",
+     "bytes": 137087,
+     "sha256": "68556415c0ed8b5506f2960cf25e3ee26fc7dd92fb242981740b4061541f5ab8"
+    },
+    {
+     "path": "public/data/audio/a15_lm_S15.opus",
+     "bytes": 108530,
+     "sha256": "44f4a2450a7747f2791cb26e533f8cc4f6120ca5518233d55e3833c690f35d29"
+    },
+    {
+     "path": "public/data/audio/a15_lm_S15_MH2.opus",
+     "bytes": 94585,
+     "sha256": "edd38639194129b830d234a54bc7bc1c1ac18f30fa6198b7d7ce4a511048c378"
+    },
+    {
+     "path": "public/data/audio/a15_sivb_S12.opus",
+     "bytes": 125436,
+     "sha256": "5c26b294d49224c04f132da1895eb80334935508775a5a8c3f9cb031ccc674e1"
+    },
+    {
+     "path": "public/data/audio/a15_sivb_S14.opus",
+     "bytes": 105382,
+     "sha256": "5e09e905411f70c844d0947303ab76a137333adca664a1bf40d97ac8cfebfdd6"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S12.opus",
+     "bytes": 141392,
+     "sha256": "d7e191b0ca6f923c00b51b875611f3a8698809ecde33f14e08024580ab51b750"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S14.opus",
+     "bytes": 134408,
+     "sha256": "cda0acf26a6b1574d4f0dd7988310c54f6681698cca558e4fc980a2bb1f45295"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S15.opus",
+     "bytes": 91330,
+     "sha256": "2ab1c05fc43b094942f98acc8a1da7c35574d675cd2fff86a53570e9a9504c69"
+    },
+    {
+     "path": "public/data/audio/a17_lm_S12.opus",
+     "bytes": 133023,
+     "sha256": "862a0ce0e26a531ea8b41c112bc0de11fe3f408894a5636adef2428f818dcadd"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S12.opus",
+     "bytes": 116226,
+     "sha256": "d18344f583c7df9b7ea08db4014378401ad76680d01411d27f11feb68f592d83"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S15.opus",
+     "bytes": 96962,
+     "sha256": "40639874e6361ef0665181d28b74cbd244f9d93deecabdc3a6bee5ac9c3b8625"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S16.opus",
+     "bytes": 142205,
+     "sha256": "5a7417134bdd373067f4a41155b8b76bf083cc6f40f4968694c61481186ed609"
+    },
+    {
+     "path": "public/data/audio/dmq_a1_1975_304_S14.opus",
+     "bytes": 75703,
+     "sha256": "e2015be7894b1507dfb07791583f4f8aaccad21d8f95dbf6ff284d1aff8624ae"
+    },
+    {
+     "path": "public/data/audio/sm_1971_107_S12.opus",
+     "bytes": 142178,
+     "sha256": "5c32e8ac883c9869515a64814779158f3c88b420f4a6b50e402e19e4a62ce217"
+    },
+    {
+     "path": "public/data/audio/sm_1971_107_S14.opus",
+     "bytes": 67081,
+     "sha256": "2e81443466257bfed611666c536f18ba69aa5eb37886cad1fd8c7ed054879b02"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S12.opus",
+     "bytes": 147093,
+     "sha256": "c6b8c3652ce843f691d31c0b57a52d83dbd24bb8840be771b3995b5b6d8cd142"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S14.opus",
+     "bytes": 66303,
+     "sha256": "280f5ec28e84555eae43cbf4e623f7021da87e820e10018340d440db0b032d20"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S16.opus",
+     "bytes": 93601,
+     "sha256": "a28d4bb4380e27b89059e0406e4c5df0e79e27f79e411100ab12ba3ea3eb188e"
+    },
+    {
+     "path": "public/data/audio/sm_1974_192_S14.opus",
+     "bytes": 67973,
+     "sha256": "086eda65b17d8ed26015da76f93b58417fdaa35af68a7a37c1d7d25461f02403"
+    },
+    {
+     "path": "public/data/audio/sm_1975_003_S14.opus",
+     "bytes": 71836,
+     "sha256": "1bf0555bf985f6a186dcf892f55fe6ce2987f809cab13e7a457d2b3d17dfefef"
+    },
+    {
+     "path": "public/data/audio/a12_lm_S12.mp3",
+     "bytes": 156716,
+     "sha256": "ef5a3372ecf7c48236f7d0d45f7ff0f05b0a80a2370bfdd67552ed8e88c9f461"
+    },
+    {
+     "path": "public/data/audio/a13_sivb_S12.mp3",
+     "bytes": 156716,
+     "sha256": "1a1f31103356719114f8cbbb9675d98c0755003ff87e40ac197097d70a8f1c98"
+    },
+    {
+     "path": "public/data/audio/a14_lm_S14.mp3",
+     "bytes": 156716,
+     "sha256": "ddb29653b84d212b7aaa373f37f1ab6f1367b1f9176692615ca3e4cc44ceb6d6"
+    },
+    {
+     "path": "public/data/audio/a14_sivb_S12.mp3",
+     "bytes": 156716,
+     "sha256": "0cacb8c4e4b47e40b63b8464bf4108cb73762d57ae47fe75d3e500f284657117"
+    },
+    {
+     "path": "public/data/audio/a14_sivb_S12_MH1.mp3",
+     "bytes": 156716,
+     "sha256": "352f83502fd037608b06a7da40eeedac957f3a4ddc9a196db8e5baff67210018"
+    },
+    {
+     "path": "public/data/audio/a15_lm_S15.mp3",
+     "bytes": 156716,
+     "sha256": "fe6d3cd5240d89095d0a0f90ff4516b8b5bc73586607fd66b63c8eaebe012460"
+    },
+    {
+     "path": "public/data/audio/a15_lm_S15_MH2.mp3",
+     "bytes": 156716,
+     "sha256": "95c5af42256bc4b5556e0e13a16cff9b47cdd1b2026c039c17ef6daeec48a90a"
+    },
+    {
+     "path": "public/data/audio/a15_sivb_S12.mp3",
+     "bytes": 156716,
+     "sha256": "4a174e10c41a4772903fb901adbbd69ed0d369a88a56a8923016d9b5e10340ba"
+    },
+    {
+     "path": "public/data/audio/a15_sivb_S14.mp3",
+     "bytes": 156716,
+     "sha256": "b35c0919e9b282c8edd53daddc8330ac492a935178622c0ec734e03a6e3e42c4"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S12.mp3",
+     "bytes": 156716,
+     "sha256": "6da0d225438d36b385ce9d7291c81b7d5c06ff3fbfa454acadbf507f3da21fe6"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S14.mp3",
+     "bytes": 156716,
+     "sha256": "39c04a2404b0c423d105b03263947968a1ea18f31c5c869d2a9d5291b87b4ebf"
+    },
+    {
+     "path": "public/data/audio/a16_sivb_S15.mp3",
+     "bytes": 156716,
+     "sha256": "790e15dfec186c4b19c3c73c2c7bb3f59cb5f5007bd90b3a6f7c13cf3aa55387"
+    },
+    {
+     "path": "public/data/audio/a17_lm_S12.mp3",
+     "bytes": 156716,
+     "sha256": "1ee9da089945ad910c0af185168a0fa03e9a18f2b93421e63bcfed5d5ced9bc8"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S12.mp3",
+     "bytes": 156716,
+     "sha256": "259b44a1a3cd2891dc141b3894c1660f53f4f1fa7866bb5de12d6705764efc3c"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S15.mp3",
+     "bytes": 156716,
+     "sha256": "d68b694b088d41edbc74767d03ba56e1c1ffef958a12aa862e8e205c8a1dc2a7"
+    },
+    {
+     "path": "public/data/audio/a17_sivb_S16.mp3",
+     "bytes": 156716,
+     "sha256": "52a34044e60e380b8a6b86f6bbd8b006bfeabfde30d6828add3d7b31d3189a47"
+    },
+    {
+     "path": "public/data/audio/dmq_a1_1975_304_S14.mp3",
+     "bytes": 120620,
+     "sha256": "7621cc4f395f79c991ea365379f18f2181a3b861410a7bb0ef7d022039652b61"
+    },
+    {
+     "path": "public/data/audio/sm_1971_107_S12.mp3",
+     "bytes": 156716,
+     "sha256": "fe2b3087456326c216ffe086f8910e3c02567ee2f8bde1378940a791a3adc199"
+    },
+    {
+     "path": "public/data/audio/sm_1971_107_S14.mp3",
+     "bytes": 108716,
+     "sha256": "5b6ede61396eb771f9cbee547154a73f8dc8bb04f1d8dec146d4b19b574798af"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S12.mp3",
+     "bytes": 156716,
+     "sha256": "a305a8c239e8d32f17f30baa4c1632dd20c16eca6fbb6cc1a7e37cc53c7196b4"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S14.mp3",
+     "bytes": 108716,
+     "sha256": "c6302885dd48401d87f775875b852f23d1895c112e0830bd1b30b82568113a94"
+    },
+    {
+     "path": "public/data/audio/sm_1973_072_S16.mp3",
+     "bytes": 156716,
+     "sha256": "03abb36d367f3e623f992f73c5fe5c6881da2818a2123d57062a291920e9683a"
+    },
+    {
+     "path": "public/data/audio/sm_1974_192_S14.mp3",
+     "bytes": 108716,
+     "sha256": "de986b8fb5107cef32137f38f3fc8802343977963d0676a7700c2c1b9bfac234"
+    },
+    {
+     "path": "public/data/audio/sm_1975_003_S14.mp3",
+     "bytes": 108716,
+     "sha256": "d4a5f718f207bebb4a4356831e8d028bb459e0582aeea28029cfc37153bbb232"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/01_download_waveforms.py (sha256 bcef55ba9fcc804f...)",
+    "pipeline/events_config.py (sha256 fc6f94ec54979219...)",
+    "pipeline/pse_clean.py (sha256 166677e1584e1cd1...)",
+    "pipeline/02_process_waveforms.py (sha256 40570890c7641879...)"
+   ],
+   "coordinate_convention": "Station positions as in events.json stations[] (planetocentric lat, east-positive lon 0..360). Trace time axis: seconds from start_utc (UTC).",
+   "processing_steps": [
+    "FDSN request always names stations S11,S12,S14,S15,S16 because network code XA is shared with Earth stations",
+    "Merge miniSEED segments per station/channel; inter-segment gaps filled with -1",
+    "Gap sentinels (-1 coded gaps and 0-valued dropouts) replaced by linear interpolation; impulsive spikes flagged against a 9-point running median (>10x local robust sigma, 60 s window) and replaced by the 3-point median",
+    "Mean + linear detrend; zero-phase Butterworth band-pass, order 4 (sosfiltfilt)",
+    "Band-pass per record: {\"0.03-3.0 Hz\": 1, \"0.1-3.0 Hz\": 18, \"0.1-2.0 Hz\": 1, \"1.0-12.0 Hz\": 4} (counts of shipped traces)",
+    "Channels used: {\"S12.MHZ@6.625Hz\": 9, \"S14.MHZ@6.625Hz\": 2, \"S12.MH1@6.625Hz\": 1, \"S15.MHZ@6.625Hz\": 1, \"S15.MH2@6.625Hz\": 3, \"S14.MH1@6.625Hz\": 1, \"S16.MH1@6.625Hz\": 1, \"S14.MH2@6.625Hz\": 1, \"S14.SHZ@53Hz\": 4, \"S16.MHZ@6.625Hz\": 1}",
+    "Trace JSON: min/max peak-preserving decimation to 1500 points; amplitude normalised to [-1, 1] by the record peak (digital counts)",
+    "Sonification: 200x speed-up by resampling (frequencies x200), resampled to 24 kHz mono; loudness normalisation, tanh soft clip, peak ceiling 0.70 (~-3 dBFS), 0.4 s fade-in / 1 s fade-out; Opus 40 kbps + MP3 64 kbps",
+    "Audio durations (s) and counts: {\"19.5\": 19, \"15.0\": 1, \"13.5\": 4}",
+    "Visual QC of every candidate station/channel plot (pipeline/qc/*.png) before selection"
+   ],
+   "verification_checks": [
+    "Shipped traces: 24; Opus files: 24; MP3 files: 24",
+    "Records dropped after visual QC (pipeline/README.md): a17_sivb S14, a17_lm S16, sm_1975_003 S16, dmq_a1_1975_276 S14, a14_lm S12 (gaps or spikes)",
+    "QC plots on disk with no shipped trace of that event/station (dropped records): [\"a14_lm_S12\", \"a17_lm_S16\", \"a17_sivb_S14\", \"dmq_a1_1975_276_S14\", \"kaguya_lrs_qc\", \"sm_1975_003_S16\"]",
+    "QC plots whose file name differs from the shipped trace name: [\"a14_sivb_S12_MHZ (QC plot of shipped a14_sivb_S12, channel MHZ)\", \"a15_lm_S15_MHZ (QC plot of shipped a15_lm_S15, channel MHZ)\"]",
+    "Apollo 14 S-IVB impact window (1971-02-04 07:40:55 UTC) read by ObsPy 1.5.2 as XA.S12.00.MHZ at 6.625 Hz and XA.S12..SHZ at 53 Hz (sources.md)"
+   ],
+   "caveats": [
+    "No seismometer is operating on the Moon: the Apollo PSE network was shut down on Sept 30, 1977. All seismograms are historic recordings.",
+    "Audio is a 200x time-compressed, pitch-shifted rendering, not the original lunar frequencies.",
+    "Amplitudes are normalised per record, so amplitudes cannot be compared between traces.",
+    "Peak-preserving decimation keeps extremes but is not a uniformly sampled series.",
+    "Instrument response was not removed; amplitudes are digital counts."
+   ]
+  },
+  {
+   "id": "lroc_color",
+   "name": "LROC color mosaic (2025 color map) from the NASA SVS CGI Moon Kit",
+   "status": "static",
+   "agency_and_citation": "NASA's Scientific Visualization Studio (Ernie Wright); LROC, NASA/GSFC/Arizona State University.",
+   "source_urls": [
+    "https://svs.gsfc.nasa.gov/4720/",
+    "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_2k.jpg"
+   ],
+   "retrieved_utc": "2026-12-23T22:36:21Z",
+   "retrieved_note": "Approximated by raw file modification time.",
+   "raw_files": [
+    {
+     "filename": "raw/lmm3/lroc_color_2k.jpg",
+     "bytes": 457942,
+     "md5": "7b62dd26e37155ab43057ecb81d5bfaa",
+     "mtime_utc": "2026-12-23T22:36:21Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/textures/lroc_color_2k.webp",
+     "bytes": 271614,
+     "sha256": "4946a9b3a03a629f3361dc0a60702723cdfa42517386f452b0b2e538e0dc363c"
+    },
+    {
+     "path": "public/data/textures/meta.json",
+     "bytes": 7869,
+     "sha256": "7f402a46ed710bac09cfef8b1df02debcc4c026981fe43c663363e7846ff669d"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/10_fetch_sources.py (sha256 2fd7dcc7c2178642...)",
+    "pipeline/11_terrain_textures.py (sha256 a8607f945c902601...)",
+    "pipeline/lmm3_common.py (sha256 ab8a7424defa6438...)",
+    "pipeline/14_verify_assets.py (sha256 01c7ce03c247766c...)"
+   ],
+   "coordinate_convention": "Equirectangular (simple cylindrical), planetocentric latitude, east-positive longitude; 0-degree-centered layout (left edge 180 deg, centre 0 deg); top row north pole. u = ((lon_0_360 + 180) % 360) / 360.",
+   "processing_steps": [
+    "Download original lroc_color_2k.jpg (2048x1024) from assets.science.nasa.gov (svs.gsfc.nasa.gov/vis/ redirects serve a downscaled 1280x640 JPEG)",
+    "Encode as WebP for the globe color texture; record UV mapping in textures/meta.json"
+   ],
+   "verification_checks": [
+    "Source MD5 recorded in textures/meta.json: 7b62dd26e37155ab43057ecb81d5bfaa; recomputed MD5 of raw file: 7b62dd26e37155ab43057ecb81d5bfaa",
+    "Color vs LOLA elevation correlation: {\"as_is\": 0.3674, \"color_mirrored_left_right\": 0.2273, \"color_rolled_180deg\": -0.4308, \"note\": \"maria are dark and low, so positive correlation is expected only when both maps share the same longitude layout\"}"
+   ],
+   "caveats": [
+    "2k (2048x1024) version: ~5.3 km/pixel at the equator; fine detail is not resolved.",
+    "Mosaic color balance and lighting are as processed by NASA SVS/LROC."
+   ]
+  },
+  {
+   "id": "lola_elevation",
+   "name": "LOLA elevation (displacement map, 4 px/deg) from the NASA SVS CGI Moon Kit",
+   "status": "static",
+   "agency_and_citation": "NASA's Scientific Visualization Studio (Ernie Wright); LOLA/LRO, NASA GSFC.",
+   "source_urls": [
+    "https://svs.gsfc.nasa.gov/4720/",
+    "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_4_uint.tif"
+   ],
+   "retrieved_utc": "2026-12-23T22:36:21Z",
+   "retrieved_note": "Approximated by raw file modification time.",
+   "raw_files": [
+    {
+     "filename": "raw/lmm3/ldem_4_uint.tif",
+     "bytes": 2076866,
+     "md5": "57582c4a941f41115f7782c3635ea215",
+     "mtime_utc": "2026-12-23T22:36:21Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/textures/ldem_4_rg8.webp",
+     "bytes": 2607278,
+     "sha256": "f8d24dda617a2e1209bb82e3053a5271ca5812c0017f77324812acf0ef9dad49"
+    },
+    {
+     "path": "public/data/textures/ldem_4_u16.png",
+     "bytes": 3122203,
+     "sha256": "4bf1961a7691080ed4537b2c0a6b27ee9b552f7d52f3c3914930b6290c92e33f"
+    },
+    {
+     "path": "public/data/textures/ldem_4_8bit_preview.webp",
+     "bytes": 132492,
+     "sha256": "250dc33e84bb2742c0ce7be9abb7578e27ffef3628065c2a163909560519bb74"
+    },
+    {
+     "path": "public/data/textures/meta.json",
+     "bytes": 7869,
+     "sha256": "7f402a46ed710bac09cfef8b1df02debcc4c026981fe43c663363e7846ff669d"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/10_fetch_sources.py (sha256 2fd7dcc7c2178642...)",
+    "pipeline/11_terrain_textures.py (sha256 a8607f945c902601...)",
+    "pipeline/lmm3_common.py (sha256 ab8a7424defa6438...)",
+    "pipeline/14_verify_assets.py (sha256 01c7ce03c247766c...)"
+   ],
+   "coordinate_convention": "Same equirectangular 0-degree-centered layout as lroc_color. elevation_m = uint16 * 0.5 - 10000 (metres relative to the 1737.4 km reference sphere).",
+   "processing_steps": [
+    "Read unsigned 16-bit TIFF ldem_4_uint.tif (1440x720, half-metre units relative to radius 1,727,400 m)",
+    "Resample native 1440x720 -> 2048x1024 bilinear, periodic in longitude",
+    "Write 16-bit PNG (ldem_4_u16.png), RG8 lossless WebP (R = high byte, G = low byte), and an 8-bit preview",
+    "App display relief is exaggerated x6 (DATA.md); the decode itself is the LOLA formula"
+   ],
+   "verification_checks": [
+    "Source MD5 recorded in textures/meta.json: 57582c4a941f41115f7782c3635ea215; recomputed: 57582c4a941f41115f7782c3635ea215",
+    "Chang'e-4 landing site (45.4561S, 177.5885E) elevation in textures/meta.json: -5922.5 m; recomputed from shipped RG8 here: -5922.5 m; LROC-published value quoted in project notes: -5927 m",
+    "Elevation checks: [{\"feature\": \"South Pole-Aitken basin floor\", \"elevation_m\": -6868.5, \"pass\": true}, {\"feature\": \"Mare Imbrium\", \"elevation_m\": -2331.0, \"pass\": true}, {\"feature\": \"Orientale basin\", \"elevation_m\": -2660.0, \"pass\": true}, {\"feature\": \"Farside highlands (median, lat -10..20, lon 140..170)\", \"elevation_m\": 1614.0, \"pass\": true}]",
+    "Global minimum {\"elevation_m\": -8585.0, \"lat\": -70.4, \"lon_signed\": -172.35, \"note\": \"deepest point should fall inside the South Pole-Aitken basin (farside south)\"}; global maximum {\"elevation_m\": 10356.5, \"lat\": 5.36, \"lon_signed\": -158.64, \"note\": \"highest point should fall on the farside highlands north of SPA\"}",
+    "RG8 decode equals 16-bit PNG: True"
+   ],
+   "caveats": [
+    "4 px/deg grid (~7.6 km/pixel at the equator) resampled to 2048x1024; small craters are smoothed.",
+    "Elevations are relative to a 1737.4 km sphere, not the geoid.",
+    "ldem_4_u16.png is kept as an offline reference copy and is not needed by the app."
+   ]
+  },
+  {
+   "id": "grail_bouguer",
+   "name": "GRAIL Bouguer gravity disturbance, GRGM900C truncated to degree 600 (GGGRX_0900C_BOUG_L600)",
+   "status": "historic",
+   "agency_and_citation": "NASA GRAIL mission, GSFC Level-2 team (Lemoine et al. 2014, GRGM900C); NASA PDS Geosciences Node, GRAIL-L-LGRS-5-RDR-V1.0.",
+   "source_urls": [
+    "https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/gggrx_0900c_boug_l600.img"
+   ],
+   "retrieved_utc": "2026-12-23T22:36:21Z",
+   "retrieved_note": "Approximated by raw file modification time.",
+   "raw_files": [
+    {
+     "filename": "raw/lmm3/gggrx_0900c_boug_l600.img",
+     "bytes": 16600320,
+     "md5": "26e9bb21ccef60c20d8353210716496a",
+     "mtime_utc": "2026-12-23T22:36:21Z"
+    },
+    {
+     "filename": "raw/lmm3/gggrx_0900c_boug_l600.lbl",
+     "bytes": 5334,
+     "md5": "436de2fcb1c37d623735227f248da78d",
+     "mtime_utc": "2026-12-23T22:36:21Z"
+    },
+    {
+     "filename": "raw/lmm3/gggrx_0900c_boug_l600.xml",
+     "bytes": 12088,
+     "md5": "3958aa5f6cd237c5c97bc511440817c1",
+     "mtime_utc": "2026-12-23T22:36:21Z"
+    },
+    {
+     "filename": "raw/gggrx_0900c_boug_l600.img",
+     "bytes": 16600320,
+     "md5": "26e9bb21ccef60c20d8353210716496a",
+     "mtime_utc": "2026-12-23T22:29:55Z"
+    },
+    {
+     "filename": "raw/gggrx_0900c_boug_l600.lbl",
+     "bytes": 5334,
+     "md5": "436de2fcb1c37d623735227f248da78d",
+     "mtime_utc": "2026-12-23T22:29:52Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/gravity/grail_bouguer_l600.webp",
+     "bytes": 111232,
+     "sha256": "e24318b70a94f8a64d2ad189c5775919ce03339d1aab4dffd9450deac7deb4cb"
+    },
+    {
+     "path": "public/data/gravity/grail_bouguer_l600_legend.png",
+     "bytes": 4269,
+     "sha256": "4d100fc63f004da299c689238b8d749b2aaf524b0d869350873a3f0b840f8d9a"
+    },
+    {
+     "path": "public/data/gravity/meta.json",
+     "bytes": 11690,
+     "sha256": "fb12a8979f93c4a95b7e5b6aa018253aa505bab42b7113852e3f6521107be098"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/10_fetch_sources.py (sha256 2fd7dcc7c2178642...)",
+    "pipeline/12_grail_gravity_crust.py (sha256 49fe5c5fbb282fbf...)",
+    "pipeline/lmm3_common.py (sha256 ab8a7424defa6438...)",
+    "pipeline/14_verify_assets.py (sha256 01c7ce03c247766c...)"
+   ],
+   "coordinate_convention": "Source grid columns run 0..360 E (centre longitude 180); resampled onto the 0-degree-centered equirectangular output grid shared with the textures. Units mGal.",
+   "processing_steps": [
+    "Read PDS image 1441x2880, 8 px/deg, PC_REAL little-endian float32, mGal (crustal density 2500 kg/m^3, reference sphere 1738.0 km per label)",
+    "Roll from 0..360 E source layout to the 0-centered output layout; resample to 2048x1024",
+    "Colour map: diverging blue-white-red, linear symmetric +/-750 mGal; write legend PNG"
+   ],
+   "verification_checks": [
+    "Label/metadata MD5 26e9bb21ccef60c20d8353210716496a; recomputed MD5 26e9bb21ccef60c20d8353210716496a",
+    "Spot checks: [{\"feature\": \"Mare Imbrium mascon\", \"bouguer_mGal\": 619.6, \"pass\": true}, {\"feature\": \"Mare Serenitatis mascon\", \"bouguer_mGal\": 693.8, \"pass\": true}, {\"feature\": \"Mare Crisium mascon\", \"bouguer_mGal\": 718.8, \"pass\": true}, {\"feature\": \"Orientale mascon\", \"bouguer_mGal\": 436.4, \"pass\": true}, {\"feature\": \"Farside highlands\", \"bouguer_mGal\": -141.7, \"pass\": true}, {\"feature\": \"South Pole-Aitken\", \"bouguer_mGal\": 380.3, \"pass\": true}]",
+    "Data range mGal: [-716.8, 740.2]; nearside area-weighted mean 123.1 mGal, farside -123.1 mGal",
+    "Registration vs LOLA elevation: {\"corr_with_elevation\": -0.7941, \"corr_rolled_180deg\": 0.3538, \"corr_mirrored\": -0.5099}"
+   ],
+   "caveats": [
+    "Degree-600 truncation smooths short-wavelength anomalies.",
+    "Bouguer disturbance depends on the assumed crustal density (2500 kg/m^3) and the LOLA topography correction.",
+    "The shipped WebP is a colour rendering; values must be read through the legend, not as raw mGal."
+   ]
+  },
+  {
+   "id": "grail_crustal_thickness",
+   "name": "GRAIL crustal thickness, Wieczorek et al. Model 1",
+   "status": "historic",
+   "agency_and_citation": "Mark A. Wieczorek; GRAIL Crustal Thickness Archive, Zenodo DOI 10.5281/zenodo.997347, BSD-3-Clause; Wieczorek et al. 2013, Science 339, 671-675.",
+   "source_urls": [
+    "https://zenodo.org/records/997347",
+    "https://zenodo.org/api/records/997347/files/GRAILCrustalThicknessArchive.zip/content"
+   ],
+   "retrieved_utc": "2026-12-23T22:35:12Z",
+   "retrieved_note": "Approximated by raw file modification time. Retrieved from the Internet Archive copy of the Zenodo file because zenodo.org returned HTTP 403; MD5 matches Zenodo (pipeline/README_lmm3_assets.md).",
+   "raw_files": [
+    {
+     "filename": "raw/lmm3/GRAILCrustalThicknessArchive.zip",
+     "bytes": 96142347,
+     "md5": "88467d4cf4960ab7416e36a79d4f2da7",
+     "mtime_utc": "2026-12-23T22:35:12Z"
+    },
+    {
+     "filename": "raw/lmm3/grail_crust/GRAILCrustalThicknessArchive/Data/Model1_thick.dat",
+     "bytes": 20779299,
+     "md5": "62a40682bc156d65f1cc9d3d81b089bb",
+     "mtime_utc": "2026-12-23T22:43:37Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/gravity/grail_crust_thickness_m1.webp",
+     "bytes": 89148,
+     "sha256": "b8c79218d297d816e75e40ece7d503362cae6730bc26092635033856cb42e41a"
+    },
+    {
+     "path": "public/data/gravity/grail_crust_thickness_m1_u8.png",
+     "bytes": 441353,
+     "sha256": "90af80c167da31d74c73b1bdfa871c0c215a5f92c19ad589174f584cc3af2384"
+    },
+    {
+     "path": "public/data/gravity/grail_crust_thickness_m1_legend.png",
+     "bytes": 4716,
+     "sha256": "4d71f9b64fb6f9f28718e997a288e9d9081e095c19481fba6f458ce0cf900c20"
+    },
+    {
+     "path": "public/data/gravity/meta.json",
+     "bytes": 11690,
+     "sha256": "fb12a8979f93c4a95b7e5b6aa018253aa505bab42b7113852e3f6521107be098"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/10_fetch_sources.py (sha256 2fd7dcc7c2178642...)",
+    "pipeline/12_grail_gravity_crust.py (sha256 49fe5c5fbb282fbf...)",
+    "pipeline/lmm3_common.py (sha256 ab8a7424defa6438...)",
+    "pipeline/14_verify_assets.py (sha256 01c7ce03c247766c...)"
+   ],
+   "coordinate_convention": "Source ASCII grid 721x1441, 0.25 deg, (90N, 0E) .. (90S, 360E); resampled onto the 0-degree-centered equirectangular output grid. Units km.",
+   "processing_steps": [
+    "Extract archive; read Data/Model1_thick.dat (Model 1: average thickness 34 km, porosity 12%, mantle density 3220 kg/m^3, filter lambda 80)",
+    "Resample from 0..360 E layout to 0-centered 2048x1024",
+    "Colour rendering: viridis, linear 0-70 km (values above 70 km would be clipped; model max below)",
+    "Data raster u8 PNG: thickness_km = idx / 255 * 70 (quantisation step 0.275 km)"
+   ],
+   "verification_checks": [
+    "Zip MD5 recorded 88467d4cf4960ab7416e36a79d4f2da7; recomputed 88467d4cf4960ab7416e36a79d4f2da7",
+    "Spot checks: [{\"feature\": \"Mare Crisium centre\", \"crust_km\": 3.59, \"pass\": true}, {\"feature\": \"Mare Imbrium\", \"crust_km\": 10.26, \"pass\": true}, {\"feature\": \"Farside highlands (median -10..20 lat, 140..170 lon)\", \"crust_km\": 39.81, \"pass\": true}, {\"feature\": \"Apollo 12/14 area\", \"crust_km\": 29.6, \"pass\": true}]",
+    "Data range km [0.64, 66.71]; area-weighted means {\"global\": 34.0, \"nearside\": 30.02, \"farside\": 37.98}",
+    "Registration vs LOLA elevation: {\"corr_with_elevation\": 0.8276, \"corr_rolled_180deg\": -0.2618, \"corr_mirrored\": 0.474}"
+   ],
+   "caveats": [
+    "Model-dependent: thickness depends on assumed crustal density/porosity and on the seismic anchor at the Apollo 12/14 area; Models 2-4 in the archive differ.",
+    "The u8 raster quantises thickness to 0.275 km steps."
+   ]
+  },
+  {
+   "id": "change4_lpr_radar",
+   "name": "Chang'e-4 / Yutu-2 lunar penetrating radar, low-frequency (60 MHz) radargram, Von Karman crater",
+   "status": "historic",
+   "agency_and_citation": "LPR data: CNSA / CLEP; dataset compiled by Huaqing Cao (Zenodo, CC-BY-4.0). Rover path: Roncoroni et al. 2024 (Scientific Data). Landing-site coordinates: LROC.",
+   "source_urls": [
+    "https://zenodo.org/records/14590856",
+    "https://github.com/Giacomo-Roncoroni/LPR_CE4 (02_create_segy/CE4_coordinates, Yutu-2 path)"
+   ],
+   "retrieved_utc": "2026-12-23T22:39:06Z",
+   "retrieved_note": "Approximated by raw file modification time. raw/CE4_LF_62.mat (772 B) is a failed earlier download (Zenodo 403 page), not data.",
+   "raw_files": [
+    {
+     "filename": "raw/lmm3/CE4_LF_62.mat",
+     "bytes": 117173038,
+     "md5": "f8e4f32ab1f1176862a26bcd4de757f7",
+     "mtime_utc": "2026-12-23T22:39:06Z"
+    },
+    {
+     "filename": "raw/lmm3/CE4_coordinates",
+     "bytes": 2041511,
+     "md5": "f6cadeb0e31af47bf2cf81bc69951128",
+     "mtime_utc": "2026-12-23T22:41:30Z"
+    },
+    {
+     "filename": "raw/CE4_LF_62.mat",
+     "bytes": 772,
+     "md5": "6b8989e3b3197b237dc1006c08a8c266",
+     "mtime_utc": "2026-12-23T22:35:13Z"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/radar/ce4_lpr_radargram.webp",
+     "bytes": 510520,
+     "sha256": "ba965af7d2e54302157002a4a29e0d616ea73cc490c0f6d32527afb80691f892"
+    },
+    {
+     "path": "public/data/radar/ce4_lpr_radargram_panel.webp",
+     "bytes": 478288,
+     "sha256": "e2888706a576b310351f5823ed843e1d45e98e86c730d70894d568c9c67b4cf5"
+    },
+    {
+     "path": "public/data/radar/ce4_lpr.json",
+     "bytes": 424022,
+     "sha256": "c2b14bf2613b217d628b9831007a82bb1c9b28456c930647a3b3b72d00b27f28"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/10_fetch_sources.py (sha256 2fd7dcc7c2178642...)",
+    "pipeline/13_ce4_radar.py (sha256 2aa17b7f6276c6d4...)",
+    "pipeline/lmm3_common.py (sha256 ab8a7424defa6438...)",
+    "pipeline/14_verify_assets.py (sha256 01c7ce03c247766c...)"
+   ],
+   "coordinate_convention": "Ground track: Yutu-2 path in metres relative to the CE-4 lander (LROC: 45.4561S, 177.5885E); lat = lat0 + deg(north/1737400), lon = lon0 + deg(east/(1737400 cos lat0)), east-positive 0..360. Vertical axis: two-way travel time converted to depth.",
+   "processing_steps": [
+    "median trace subtracted from every trace (horizontal background removal)",
+    "zero-phase Butterworth band-pass 15-100 MHz (assumes dt = 2.5 ns)",
+    "instantaneous amplitude (Hilbert envelope)",
+    "depth gain: divide each row by the smoothed median envelope of that row",
+    "horizontal smoothing over 3 traces; traces averaged 5:1 for display",
+    "display stretch: 5th-99.3rd percentile, gamma 0.8, black-to-warm-white palette"
+   ],
+   "verification_checks": [
+    "Dataset MD5 recorded f8e4f32ab1f1176862a26bcd4de757f7; recomputed f8e4f32ab1f1176862a26bcd4de757f7",
+    "Matrix: CE4_LF_62.mat (MATLAB v5), variable CE4_LF_62 float64, shape [samples x traces] = [2800 x 9185]",
+    "Adjacent-trace coherence by sample (ce4_lpr.json): {\"300\": 0.972, \"600\": 0.977, \"1000\": 0.961, \"1300\": 0.852, \"2000\": 0.717}",
+    "Displayed depth range m: [-4.0, 208.0]; zero-time sample 260; velocity 0.16 m/ns",
+    "Rover path length 1743.5 m over 40022 source points"
+   ],
+   "caveats": [
+    "Depth is approximate: constant velocity 0.16 m/ns assumed; sample interval 2.5 ns and zero-time sample 260 are assumptions not confirmed by metadata in the .mat file.",
+    "Trace spacing is not documented; traces are mapped to the rover path by fractional trace index (even-spacing assumption). Not documented in the dataset. The .mat has no coordinates.",
+    "CE-4 low-frequency data contain strong antenna/rover coupling; published interpretations of deep LF reflectors are debated (e.g., Pettinelli et al. 2021; Roncoroni et al. 2024). Show as radar image, not as confirmed geology.",
+    "Historic rover survey (2019 onwards), not live."
+   ]
+  },
+  {
+   "id": "spacecraft_ephemeris",
+   "name": "Lunar orbiter ephemerides: LRO, Chandrayaan-2, Danuri, ARTEMIS P1/P2 (Moon-fixed)",
+   "status": "near-live",
+   "agency_and_citation": "NASA/JPL Solar System Dynamics, Horizons system. Horizons IDs: LRO -85, Chandrayaan-2 orbiter -152, Danuri -155, ARTEMIS P1 -192, ARTEMIS P2 -193.",
+   "source_urls": [
+    "https://ssd.jpl.nasa.gov/api/horizons.api"
+   ],
+   "retrieved_utc": "2026-12-23T22:36:53Z",
+   "retrieved_note": "generated_utc written into spacecraft.json by fetch_ephem.py. Refreshed daily by .github/workflows/refresh-ephem.yml.",
+   "raw_files": [
+    {
+     "filename": "raw/hdr_-85.txt",
+     "bytes": 50292,
+     "md5": "88490a4ec71d91c14bd95317171f53f5",
+     "mtime_utc": "2026-12-23T22:30:29Z"
+    },
+    {
+     "filename": "raw/hdr_-152.txt",
+     "bytes": 50496,
+     "md5": "04f18b654edcf414f0e212510cb40b46",
+     "mtime_utc": "2026-12-23T22:30:30Z"
+    },
+    {
+     "filename": "raw/hdr_-155.txt",
+     "bytes": 3103,
+     "md5": "a17e7d2fc7806f7e34e908eed54d6d7e",
+     "mtime_utc": "2026-12-23T22:30:30Z"
+    },
+    {
+     "filename": "raw/hdr_-192.txt",
+     "bytes": 50024,
+     "md5": "a3294d8254236dd981f83fe190229366",
+     "mtime_utc": "2026-12-23T22:30:31Z"
+    },
+    {
+     "filename": "raw/hdr_-193.txt",
+     "bytes": 49989,
+     "md5": "9f84d99c3afe2acec01795076815c88e",
+     "mtime_utc": "2026-12-23T22:30:31Z"
+    },
+    {
+     "filename": "raw/spacecraft_2min_with_unix.json",
+     "bytes": 903620,
+     "md5": "8cd9bd0fbdb302096bb641025da49a9b",
+     "mtime_utc": "2026-12-23T22:36:33Z"
+    },
+    {
+     "filename": "raw/rng_-155.txt",
+     "bytes": 280214,
+     "md5": "8c8e65ebbfa2575a51f78fc6ee60047b",
+     "mtime_utc": "2026-12-23T22:34:06Z"
+    },
+    {
+     "filename": "raw/rng_-192.txt",
+     "bytes": 279752,
+     "md5": "1d8c4d51ebb3696657dd572ee1e7ffca",
+     "mtime_utc": "2026-12-23T22:34:05Z"
+    },
+    {
+     "filename": "raw/rng_-193.txt",
+     "bytes": 279717,
+     "md5": "c43190c0ef015f51b7a43d068fa91c24",
+     "mtime_utc": "2026-12-23T22:34:05Z"
+    }
+   ],
+   "raw_note": "Horizons replies are not cached by fetch_ephem.py; the raw/ files listed are working queries saved during development of the pipeline.",
+   "shipped_files": [
+    {
+     "path": "public/data/ephem/spacecraft.json",
+     "bytes": 803836,
+     "sha256": "b702f3b09e4d1c89cf985c517aa763e50fbe47727abbece70304d05d62beb674"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/fetch_ephem.py (sha256 31574bdee36e209d...)",
+    "pipeline/refresh-ephem.yml (sha256 88b705a776f3c863...)"
+   ],
+   "coordinate_convention": "Moon body-fixed MOON_ME (DE421 mean-Earth/polar-axis lunar cartographic frame used by Horizons; east-positive); x: lon 0 lat 0 (mean-Earth direction); y: lon 90E lat 0; z: north pole; right-handed; km",
+   "processing_steps": [
+    "LRO, Chandrayaan-2, Danuri: Horizons OBSERVER table of the Moon seen from the spacecraft gives sub-spacecraft lon/lat (MOON_ME, east-positive) and range; converted to Moon-fixed x,y,z",
+    "ARTEMIS P1/P2: Moon-centered ICRF geometric vectors rotated into MOON_ME with an orientation built from Horizons (lunar pole RA/Dec and Moon-Earth direction)",
+    "Sample steps: 2 min (LRO, Chandrayaan-2, Danuri), 4 min (ARTEMIS); positions rounded to 0.01 km",
+    "Altitude = r - 1737.4 km (spherical Moon); window {\"start\": \"2026-12-21T22:36:00Z\", \"end\": \"2026-12-30T22:36:00Z\"}",
+    "Reject output if any craft fails, altitudes fall outside plausibility bands, or a spot check disagrees with an independent Horizons query"
+   ],
+   "verification_checks": [
+    "Independent check against fresh Horizons ICRF vectors: all five craft within 7 m (reported by the ephemeris build; limit <= 0.007 km)",
+    "Rotation method cross-check on LRO: direct vs rotated sub-spacecraft direction agree ~0.007 deg (~0.2 km at LRO altitude) (fetch_ephem.py docstring)",
+    "Sample counts and altitude ranges: {\"lro\": {\"n\": 6481, \"step_s\": 120, \"alt_km\": [66.655, 114.067]}, \"ch2\": {\"n\": 6481, \"step_s\": 120, \"alt_km\": [83.408, 120.611]}, \"danuri\": {\"n\": 6481, \"step_s\": 120, \"alt_km\": [45.58, 216.515]}, \"artemis_p1\": {\"n\": 3241, \"step_s\": 240, \"alt_km\": [134.199, 16342.346]}, \"artemis_p2\": {\"n\": 3241, \"step_s\": 240, \"alt_km\": [17.081, 17624.609]}}"
+   ],
+   "caveats": [
+    "Tracking-fitted trajectory solutions plus Horizons predictions, not real-time telemetry.",
+    "Horizons headers (raw/hdr_-*.txt): LRO prediction after 2026-Dec-01/02; Chandrayaan-2 fit through 2026-Dec-07; Danuri tag-up with data through Dec 14; ARTEMIS tracking through 2026-Dec-07. Predictions are valid for ~78 days.",
+    "Observer-table quantities are light-time corrected (apparent); spacecraft-Moon light time is milliseconds to < 0.3 s.",
+    "Linear interpolation between samples cuts corners; use cubic interpolation."
+   ]
+  },
+  {
+   "id": "dsn_now_live",
+   "name": "NASA DSN Now live feed (Deep Space Network antenna activity)",
+   "status": "live",
+   "agency_and_citation": "NASA/JPL Deep Space Network, DSN Now (eyes.nasa.gov).",
+   "source_urls": [
+    "https://eyes.nasa.gov/dsn/data/dsn.xml",
+    "https://eyes.nasa.gov/apps/dsn-now/config.xml"
+   ],
+   "retrieved_utc": "2026-12-23T23:24:03Z",
+   "retrieved_note": "The app fetches the feed directly in the browser; dsn_config.json holds the endpoint, verified lunar target codes and a sample snapshot.",
+   "raw_files": [
+    {
+     "filename": "raw/dsn_snapshot_20261223T231828Z.xml",
+     "bytes": 6344,
+     "md5": "4586f2bb4cbcb640d5808b121b425f9c",
+     "mtime_utc": "2026-12-23T23:18:31Z"
+    },
+    {
+     "filename": "raw/dsn_snapshot_20261223T232351Z.xml",
+     "bytes": 6342,
+     "md5": "9e8b763c879bf806f4deb8770a0402cd",
+     "mtime_utc": "2026-12-23T23:23:56Z"
+    },
+    {
+     "filename": "raw/dsn_snapshot_20261223T232356Z.xml",
+     "bytes": 6342,
+     "md5": "70714e925bb00fb2b089a3a8d45dde63",
+     "mtime_utc": "2026-12-23T23:24:03Z"
+    },
+    {
+     "filename": "raw/dsn_now_config.xml",
+     "bytes": 19148,
+     "md5": "8da9ef187e459c6f27f12247e6f0d875",
+     "mtime_utc": "2026-12-23T23:24:03Z"
+    },
+    {
+     "filename": "raw/dsn_cms_2020.pdf",
+     "bytes": 44601,
+     "md5": "d36ff2e4ffcede9e17c5cef05bdd14e6",
+     "mtime_utc": "2026-12-23T23:23:32Z"
+    },
+    {
+     "filename": "dsn.xml",
+     "bytes": 5410,
+     "md5": "a49b3a8f0913f4cd61b0090821e4f8cc",
+     "mtime_utc": "2026-12-18T13:09:52Z"
+    },
+    {
+     "filename": "raw/dsn_archive/*.xml (group of 45 files)",
+     "bytes": 312778,
+     "n_files": 45,
+     "md5": "aaeda5208902ae9100c2c07674b7ecc6",
+     "md5_note": "MD5 of the sorted list 'basename:md5' lines of the group",
+     "note": "Internet Archive copies of dsn.xml used to confirm lunar target codes"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/dsn_config.json",
+     "bytes": 12722,
+     "sha256": "3f3d9710d7e1a3962c80d00fd468b608cf8ea8e61816e199741e2d7d10fcefd4"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/15_dsn_config.py (sha256 319ff86ab49be45b...)"
+   ],
+   "coordinate_convention": "Not spatial: dish azimuth/elevation in degrees at Goldstone, Madrid, Canberra. Target codes are DSN spacecraft abbreviations.",
+   "processing_steps": [
+    "Browser polls dsn.xml every 60 s (poll_interval_s)",
+    "Parse <station>/<dish>/<target>/<upSignal>/<downSignal>; match target names and signal spacecraft against lunar_targets (case-insensitive)",
+    "Show idle_message when no lunar target is present"
+   ],
+   "verification_checks": [
+    "CORS: HTTP 200, Access-Control-Allow-Origin: * at 2026-12-23T23:24:03Z",
+    "Verified lunar target codes: {\"LRO\": [\"85\"], \"KPLO\": [\"155\"], \"THB\": [\"192\"], \"THC\": [\"193\"], \"CAPS\": [\"176\"], \"CH2O\": [\"152\"]}",
+    "Codes not included: {\"CH2\": {\"in_dsn_now_config_xml\": true, \"dsn_now_friendly_name\": \"Chandrayaan-2\", \"seen_in_dsn_xml\": false, \"reason\": \"listed by DSN Now but never observed as a target in the live or archived dsn.xml copies checked\"}}",
+    "Sample snapshot 2026-12-23T23:23:56Z: lunar contacts [[\"KPLO\", \"DSS65\", true]]",
+    "Evidence base: {\"dsn_now_config_xml\": {\"url\": \"https://eyes.nasa.gov/apps/dsn-now/config.xml\", \"saved_as\": \"raw/dsn_now_config.xml\", \"last_modified\": \"Wed, 30 Sep 2026 22:50:16 GMT\", \"spacecraft_names_listed\": 170}, \"archived_dsn_xml_copies_checked\": 45, \"archived_copies_containing_any_lunar_related_code\": 28, \"archive_source\": \"Internet Archive copies of https://eyes.nasa.gov/dsn/data/dsn.xml, saved in raw/dsn_archive/\", \"dsn_current_mission_set_pdf\": \"raw/dsn_cms_2020.pdf (NASA DSN Current Mission Set, July 2020) lists LRO, KPLO, CH2 and THB,C as DSN abbreviations.\"}"
+   ],
+   "caveats": [
+    "DSN schedules passes dynamically; lunar spacecraft are absent from the feed outside their contacts.",
+    "Responses carry Cache-Control: max-age=3600, must-revalidate; displayed state can lag by seconds to minutes. Show the XML timestamp.",
+    "A DSN contact shows communication with a spacecraft, not its position."
+   ]
+  },
+  {
+   "id": "kaguya_lrs",
+   "name": "Kaguya (SELENE) Lunar Radar Sounder subsurface cross sections",
+   "status": "historic",
+   "shipped": true,
+   "agency_and_citation": "JAXA / SELENE (Kaguya) Lunar Radar Sounder, PDS3 level-5 products.",
+   "source_urls": [
+    "https://darts.isas.jaxa.jp/missions/pds/pds_kaguya_en.html"
+   ],
+   "retrieved_utc": "2026-12-23T23:19:29Z",
+   "retrieved_note": "Approximated by raw file modification times. Download may still be in progress when this manifest is built.",
+   "raw_files": [
+    {
+     "filename": "raw/kaguya_lrs/LRS_Format_en_V01.pdf",
+     "bytes": 911815,
+     "md5": "b3832f93380707fb3150537cc0c3439e",
+     "mtime_utc": "2026-12-23T23:19:33Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080318114859.img",
+     "bytes": 49960580,
+     "md5": "e6a94a71a5ef1e9d7c1ffe4a7c7cffce",
+     "mtime_utc": "2026-12-23T23:24:50Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080318114859.lbl",
+     "bytes": 3091,
+     "md5": "d2de6e64a9e632dbb8e80490211a9317",
+     "mtime_utc": "2026-12-23T23:24:43Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080327073131.img",
+     "bytes": 49960580,
+     "md5": "b5b22adf3a9292cb261f827c1f6d4a82",
+     "mtime_utc": "2026-12-23T23:24:48Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080327073131.lbl",
+     "bytes": 3091,
+     "md5": "c6ca2a800311c2af6573c87e268f3be9",
+     "mtime_utc": "2026-12-23T23:24:42Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080414191731.img",
+     "bytes": 49993285,
+     "md5": "1f719c7223d84dbecb7430f0b999b38f",
+     "mtime_utc": "2026-12-23T23:24:46Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080414191731.lbl",
+     "bytes": 3091,
+     "md5": "2fe7158026ad4d8020b59eb64e88b25f",
+     "mtime_utc": "2026-12-23T23:24:43Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080501004009.img",
+     "bytes": 49960580,
+     "md5": "ee16fbeaef874101d473bb032cb790a5",
+     "mtime_utc": "2026-12-23T23:20:10Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080501004009.jpg",
+     "bytes": 10009,
+     "md5": "1598976c8cf617573e1cc27bdb917f1e",
+     "mtime_utc": "2026-12-23T23:19:58Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080501004009.lbl",
+     "bytes": 3091,
+     "md5": "4acba18b8051de68ba0ec2fd253c3126",
+     "mtime_utc": "2026-12-23T23:19:30Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080611162015.img",
+     "bytes": 49960580,
+     "md5": "19193cd3df7cd8aaaeac75d5498317f4",
+     "mtime_utc": "2026-12-23T23:24:46Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080611162015.lbl",
+     "bytes": 3091,
+     "md5": "c665e571fe9e3428b9f0f140b0f0a7b5",
+     "mtime_utc": "2026-12-23T23:24:42Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080709001025.img",
+     "bytes": 49960580,
+     "md5": "f85531b3f86fb2604be2925167f885d6",
+     "mtime_utc": "2026-12-23T23:24:46Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080709001025.lbl",
+     "bytes": 3091,
+     "md5": "17c4bffdcfa2251acaeeed37352a8d1e",
+     "mtime_utc": "2026-12-23T23:24:42Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080719113030.img",
+     "bytes": 47176435,
+     "md5": "0f3d269200d442574f712646e5771619",
+     "mtime_utc": "2026-12-23T23:24:46Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SAR05KM_20080719113030.lbl",
+     "bytes": 3091,
+     "md5": "24a3a86a8fe4ad1f626a7688946e8cd1",
+     "mtime_utc": "2026-12-23T23:24:43Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SWH_RV20_20080501004004.img",
+     "bytes": 13685760,
+     "md5": "b8342a85355b1fc0b89f666e293b3973",
+     "mtime_utc": "2026-12-23T23:20:27Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SWH_RV20_20080501004004.jpg",
+     "bytes": 31895,
+     "md5": "ea51c471be903978a5184580e85affd7",
+     "mtime_utc": "2026-12-23T23:19:50Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/LRS_SWH_RV20_20080501004004.lbl",
+     "bytes": 2703,
+     "md5": "71d60184e6c12cc36023c7507400860a",
+     "mtime_utc": "2026-12-23T23:19:29Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/MD5SUMS",
+     "bytes": 260,
+     "md5": "390249eb0427dae85659807a5f565cea",
+     "mtime_utc": "2026-12-23T23:30:59Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080318114859.jpg",
+     "bytes": 9926,
+     "md5": "a66ba23dce24239c58d15860144c35fc",
+     "mtime_utc": "2026-12-23T23:24:31Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080327073131.jpg",
+     "bytes": 8888,
+     "md5": "4b1b3db75b43f9081df9e609f76fabd3",
+     "mtime_utc": "2026-12-23T23:24:35Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080414191731.jpg",
+     "bytes": 9359,
+     "md5": "47bcee9cf34b8a2f085d824cb4985fed",
+     "mtime_utc": "2026-12-23T23:24:30Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080611162015.jpg",
+     "bytes": 9271,
+     "md5": "1aec65020d915f250cec888876620903",
+     "mtime_utc": "2026-12-23T23:24:32Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080709001025.jpg",
+     "bytes": 9852,
+     "md5": "b27219928428e6e1a1c7a0550e05e26e",
+     "mtime_utc": "2026-12-23T23:24:33Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/browse/LRS_SAR05KM_20080719113030.jpg",
+     "bytes": 10265,
+     "md5": "17152b4a4a4ee55cb5bd7548c0286176",
+     "mtime_utc": "2026-12-23T23:24:31Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/fmt.txt",
+     "bytes": 137062,
+     "md5": "4f11b028023387a7d7cfc19438479849",
+     "mtime_utc": "2026-12-23T23:19:36Z"
+    },
+    {
+     "filename": "raw/kaguya_lrs/sar05_labels/*.lbl (group of 2579 files)",
+     "bytes": 7971994,
+     "n_files": 2579,
+     "md5": "8548e3aa82dedf46c0e61973ae20026d",
+     "md5_note": "MD5 of the sorted list 'basename:md5' lines of the group",
+     "note": "PDS3 labels of SAR 5 km subsurface products (index of available tracks)"
+    }
+   ],
+   "raw_product_labels": {
+    "LRS_SAR05KM_20080318114859.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080318114859",
+     "START_TIME": "2008-03-18T11:48:59",
+     "STOP_TIME": "2008-03-18T12:28:26"
+    },
+    "LRS_SAR05KM_20080327073131.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080327073131",
+     "START_TIME": "2008-03-27T07:31:31",
+     "STOP_TIME": "2008-03-27T08:10:58"
+    },
+    "LRS_SAR05KM_20080414191731.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080414191731",
+     "START_TIME": "2008-04-14T19:17:31",
+     "STOP_TIME": "2008-04-14T19:57:00"
+    },
+    "LRS_SAR05KM_20080501004009.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080501004009",
+     "START_TIME": "2008-05-01T00:40:09",
+     "STOP_TIME": "2008-05-01T01:19:36"
+    },
+    "LRS_SAR05KM_20080611162015.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080611162015",
+     "START_TIME": "2008-06-11T16:20:15",
+     "STOP_TIME": "2008-06-11T16:59:42"
+    },
+    "LRS_SAR05KM_20080709001025.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080709001025",
+     "START_TIME": "2008-07-09T00:10:25",
+     "STOP_TIME": "2008-07-09T00:49:52"
+    },
+    "LRS_SAR05KM_20080719113030.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-SAR05-POWER-V1.0",
+     "PRODUCT_ID": "LRS_SAR05KM_20080719113030",
+     "START_TIME": "2008-07-19T11:30:30",
+     "STOP_TIME": "2008-07-19T12:07:47"
+    },
+    "LRS_SWH_RV20_20080501004004.lbl": {
+     "DATA_SET_ID": "SLN-L-LRS-5-SNDR-SS-HIGH-V2.0",
+     "PRODUCT_ID": "LRS_SWH_RV20_20080501004004",
+     "START_TIME": "2008-05-01T00:40:04",
+     "STOP_TIME": "2008-05-01T00:49:58"
+    }
+   },
+   "shipped_files": [
+    {
+     "path": "public/data/radar/kaguya_lrs.json",
+     "bytes": 816455,
+     "sha256": "07ff9392acc26fd7972e9931784dce67f39bd4947ccb43ef0ffdf0adf13cf013"
+    },
+    {
+     "path": "public/data/radar/kaguya_lrs_radargram.webp",
+     "bytes": 220088,
+     "sha256": "d63c43871c8b985cc9dfd1280d7d731998de95877d5455316c81723ff10fec20"
+    },
+    {
+     "path": "public/data/radar/kaguya_lrs_radargram_panel.webp",
+     "bytes": 334528,
+     "sha256": "185eb74260b9adfc57a166990c43198d41a66b9f30291edcd7fa4b5b5c41296a"
+    }
+   ],
+   "pipeline_scripts": [
+    "pipeline/15_kaguya_lrs.py (sha256 41655ebddd41c139...)",
+    "pipeline/15_kaguya_lrs.py (sha256 41655ebddd41c139...)",
+    "raw/kaguya_lrs/read_sar.py (sha256 400de067eebfabe5...)"
+   ],
+   "coordinate_convention": "Per-trace sub-spacecraft latitude/longitude and altitude stored in the product header container (labels: latitude/longitude degree, altitude km; delay in micro-sec).",
+   "processing_steps": [
+    "See pipeline scripts listed."
+   ],
+   "verification_checks": [
+    "Raw files present: 2608 (including label index)"
+   ],
+   "caveats": [
+    "Raw products only; nothing from Kaguya LRS is displayed until processed assets are shipped.",
+    "Depth conversion needs an assumed subsurface radar velocity; SAR products give range resolution 25 m/pixel (label note)."
+   ]
+  }
+ ],
+ "other_shipped_files": {
+  "note": "Shipped files not tied to one dataset family (tour text, credits).",
+  "files": [
+   {
+    "path": "public/data/credits.json",
+    "bytes": 7332,
+    "sha256": "e58a8e264e8f75136dedc48a86bc65e63463e5a1da89d15e341afc2650762b3a"
+   },
+   {
+    "path": "public/data/tour.json",
+    "bytes": 4953,
+    "sha256": "b0354de0ebada597191e37fd72a21d934219cc104553292c51bc015fd938ebff"
+   }
+  ]
+ },
+ "not_included": [
+  {
+   "name": "Chandrayaan-3 ILSA",
+   "reason": "Zenodo 14600270 is restricted access; ISRO PRADAN returned HTTP 403"
+  }
+ ]
+}

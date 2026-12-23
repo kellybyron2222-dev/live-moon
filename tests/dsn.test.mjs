@@ -21,7 +21,8 @@ const sample = `
 
 test("DSN summary names the lunar spacecraft, dish, station, and signal state", () => {
   const text = summarizeDsnXml(sample);
-  assert.match(text, /Danuri \(KPLO\)/);
+  assert.match(text, /Danuri \(Korea Pathfinder Lunar Orbiter\)/);
+  assert.match(text, /KPLO/);
   assert.match(text, /DSS65/);
   assert.match(text, /Madrid/);
   assert.match(text, /downlink active/);
@@ -41,5 +42,47 @@ test("DSN summary stays idle when no lunar craft is present", () => {
       </dish>
     </dsn>
   `);
-  assert.equal(text, "DSN: idle for lunar craft (no lunar downlink in the current XML).");
+  assert.match(text, /No lunar spacecraft appears in the live DSN Now feed right now/);
+  assert.doesNotMatch(text, /MMS1/);
+});
+
+test("verified DSN config names the six lunar target codes and ignores CH2", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const raw = JSON.parse(readFileSync(join(root, "public/data/dsn_config.json"), "utf8"));
+  const config = {
+    endpoint: raw.endpoint,
+    pollIntervalS: raw.poll_interval_s,
+    idleMessage: raw.idle_message,
+    activeMessageTemplate: raw.active_message_template,
+    targets: Object.fromEntries(
+      Object.entries(raw.lunar_targets).map(([code, target]) => [code, { code, name: target.name, agency: target.agency }]),
+    ),
+  };
+  assert.deepEqual(Object.keys(config.targets).sort(), ["CAPS", "CH2O", "KPLO", "LRO", "THB", "THC"]);
+  const idle = summarizeDsnXml("<dsn><timestamp>1798068236000</timestamp></dsn>", config);
+  assert.equal(idle.startsWith(`DSN: ${raw.idle_message}`), true);
+  const artemis = summarizeDsnXml(
+    `<dsn>
+      <station name="gdscc" friendlyName="Goldstone"/>
+      <dish name="DSS24">
+        <downSignal active="true" signalType="data" dataRate="2000" frequency="0" band="S" power="-120" spacecraft="THB" spacecraftID="-192"/>
+        <target name="THB" id="192"/>
+      </dish>
+      <dish name="DSS26">
+        <target name="CH2" id="152"/>
+      </dish>
+    </dsn>`,
+    config,
+  );
+  assert.match(artemis, /ARTEMIS P1 \(THEMIS-B\)/);
+  assert.match(artemis, /THB/);
+  assert.match(artemis, /DSS24/);
+  assert.match(artemis, /Goldstone/);
+  assert.match(artemis, /S-band/);
+  assert.match(artemis, /2(\.0)? kb\/s/);
+  assert.doesNotMatch(artemis, /Queqiao/);
+  assert.doesNotMatch(artemis, /CH2[^O]/);
 });

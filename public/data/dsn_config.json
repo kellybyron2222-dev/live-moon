@@ -1,0 +1,485 @@
+{
+ "schema": "live-moon/dsn-config/v1",
+ "endpoint": "https://eyes.nasa.gov/dsn/data/dsn.xml",
+ "cors_verified": true,
+ "verified_utc": "2026-12-23T23:24:03Z",
+ "cors_check": {
+  "request": "GET with header Origin: https://kellybyron2222-dev.github.io",
+  "http_status": 200,
+  "access_control_allow_origin": "*",
+  "access_control_allow_methods": "GET",
+  "content_type": "text/xml",
+  "cache_control": "max-age=3600, must-revalidate",
+  "last_modified": "Wed, 23 Dec 2026 23:23:59 GMT",
+  "note": "A plain cross-origin GET is a 'simple' request, so the browser only needs Access-Control-Allow-Origin on the GET response. An OPTIONS preflight returned HTTP 403, which does not matter for a plain GET."
+ },
+ "poll_interval_s": 60,
+ "feed_notes": {
+  "update_cadence_observed": "The XML <timestamp> advanced by ~20 s between successive fetches (23:18:28, 23:19:35, 23:19:55, 23:20:16 UTC).",
+  "caching": "Responses carried Cache-Control: max-age=3600, must-revalidate. Browsers revalidate with the ETag, but a 60 s poll can still show data up to a few minutes old; show the XML timestamp in the UI.",
+  "response_format": "XML (text/xml), ~6 KB"
+ },
+ "xml_schema": {
+  "root": "<dsn>",
+  "station": "<station name friendlyName timeUTC timeZoneOffset/>; self-closing sibling placed BEFORE the <dish> elements of that complex (Goldstone gdscc, Madrid mdscc, Canberra cdscc). timeUTC is epoch milliseconds.",
+  "dish": "<dish name azimuthAngle elevationAngle windSpeed isMSPA isArray isDDOR activity>; contains 0..n upSignal, 0..n downSignal and 1..n target.",
+  "target": "<target name id uplegRange downlegRange rtlt/>; name is the DSN spacecraft code (e.g. KPLO). 'DSN'/'DSS'/'TEST' with id 99 are non-spacecraft activities. rtlt = round-trip light time; -1 when not given.",
+  "upSignal": "<upSignal active signalType dataRate frequency band power spacecraft spacecraftID/>; spacecraftID is negative (e.g. -155 for KPLO).",
+  "downSignal": "<downSignal active signalType dataRate frequency band power spacecraft spacecraftID/>; a dish can carry several downSignals (e.g. KPLO S-band + X-band). active=\"true\" marks a signal actually flowing.",
+  "timestamp": "<timestamp> epoch milliseconds of the snapshot.",
+  "matching_rule": "Match lunar_targets keys case-insensitively against target/@name and upSignal|downSignal/@spacecraft."
+ },
+ "lunar_targets": {
+  "LRO": {
+   "name": "Lunar Reconnaissance Orbiter",
+   "agency": "NASA",
+   "spacecraft_id_in_ephem": "lro",
+   "dsn_now_friendly_name": "Lunar Reconnaissance Orbiter",
+   "dsn_target_id": [
+    "85"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": false,
+    "archived_dsn_xml_copies_with_this_code": 2,
+    "archived_snapshot_utc_range": [
+     "2023-04-04T20:53:20Z",
+     "2026-11-16T11:11:08Z"
+    ]
+   }
+  },
+  "KPLO": {
+   "name": "Danuri (Korea Pathfinder Lunar Orbiter)",
+   "agency": "KARI",
+   "spacecraft_id_in_ephem": "danuri",
+   "dsn_now_friendly_name": "Korea Pathfinder Lunar Orbiter",
+   "dsn_target_id": [
+    "155"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": true,
+    "archived_dsn_xml_copies_with_this_code": 10,
+    "archived_snapshot_utc_range": [
+     "2022-11-05T08:56:58Z",
+     "2026-12-15T00:58:19Z"
+    ]
+   }
+  },
+  "THB": {
+   "name": "ARTEMIS P1 (THEMIS-B)",
+   "agency": "NASA",
+   "spacecraft_id_in_ephem": "artemis_p1",
+   "dsn_now_friendly_name": "THEMIS B",
+   "dsn_target_id": [
+    "192"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": false,
+    "archived_dsn_xml_copies_with_this_code": 4,
+    "archived_snapshot_utc_range": [
+     "2016-10-13T23:19:01Z",
+     "2026-06-15T21:00:13Z"
+    ]
+   }
+  },
+  "THC": {
+   "name": "ARTEMIS P2 (THEMIS-C)",
+   "agency": "NASA",
+   "spacecraft_id_in_ephem": "artemis_p2",
+   "dsn_now_friendly_name": "THEMIS C",
+   "dsn_target_id": [
+    "193"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": false,
+    "archived_dsn_xml_copies_with_this_code": 3,
+    "archived_snapshot_utc_range": [
+     "2017-05-14T19:55:50Z",
+     "2026-02-13T04:06:21Z"
+    ]
+   }
+  },
+  "CAPS": {
+   "name": "CAPSTONE",
+   "agency": "NASA",
+   "spacecraft_id_in_ephem": null,
+   "note": "Not in spacecraft.json. Horizons (-1176) marks CAPSTONE a completed mission (Jul 2026), yet CAPS appeared on DSN on 2026-12-04 and 2026-12-15 (archived copies).",
+   "dsn_now_friendly_name": "CAPSTONE",
+   "dsn_target_id": [
+    "176"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": false,
+    "archived_dsn_xml_copies_with_this_code": 4,
+    "archived_snapshot_utc_range": [
+     "2022-10-30T21:11:30Z",
+     "2026-12-15T00:58:19Z"
+    ]
+   }
+  },
+  "CH2O": {
+   "name": "Chandrayaan-2 Orbiter",
+   "agency": "ISRO",
+   "spacecraft_id_in_ephem": "ch2",
+   "dsn_now_friendly_name": "Chandrayaan-2 Orbiter",
+   "dsn_target_id": [
+    "152"
+   ],
+   "verified_by": {
+    "dsn_now_config_xml": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+    "seen_in_live_xml_today": false,
+    "archived_dsn_xml_copies_with_this_code": 2,
+    "archived_snapshot_utc_range": [
+     "2019-09-13T11:02:02Z",
+     "2019-12-20T15:49:56Z"
+    ]
+   }
+  }
+ },
+ "lunar_targets_not_included": {
+  "CH2": {
+   "in_dsn_now_config_xml": true,
+   "dsn_now_friendly_name": "Chandrayaan-2",
+   "seen_in_dsn_xml": false,
+   "reason": "listed by DSN Now but never observed as a target in the live or archived dsn.xml copies checked"
+  }
+ },
+ "other_lunar_related_codes_seen": {
+  "EM2": "Human Space Flight: Artemis II (crewed lunar flyby, April 2026; flight over)",
+  "LFL": "Lunar Flashlight (Artemis I rideshare, 2022-2023)",
+  "CH2L": "Chandrayaan-2 Lander (Vikram), 2019"
+ },
+ "target_code_evidence": {
+  "dsn_now_config_xml": {
+   "url": "https://eyes.nasa.gov/apps/dsn-now/config.xml",
+   "saved_as": "raw/dsn_now_config.xml",
+   "last_modified": "Wed, 30 Sep 2026 22:50:16 GMT",
+   "spacecraft_names_listed": 170
+  },
+  "archived_dsn_xml_copies_checked": 45,
+  "archived_copies_containing_any_lunar_related_code": 28,
+  "archive_source": "Internet Archive copies of https://eyes.nasa.gov/dsn/data/dsn.xml, saved in raw/dsn_archive/",
+  "dsn_current_mission_set_pdf": "raw/dsn_cms_2020.pdf (NASA DSN Current Mission Set, July 2020) lists LRO, KPLO, CH2 and THB,C as DSN abbreviations."
+ },
+ "idle_message": "No lunar spacecraft appears in the live DSN Now feed right now. That means no Deep Space Network dish is currently downlinking a tracked lunar mission: the DSN schedules passes for each spacecraft, so lunar orbiters show up only during their scheduled contacts. Orbiter positions on the globe still come from the pre-baked JPL Horizons ephemeris.",
+ "active_message_template": "{dish} at {station} is in contact with {name} ({code}).",
+ "sample_snapshot": {
+  "snapshot_utc": "2026-12-23T23:23:56Z",
+  "fetched_utc": "2026-12-23T23:24:03Z",
+  "saved_as": "raw/dsn_snapshot_20261223T232356Z.xml",
+  "bytes": 6342,
+  "md5": "70714e925bb00fb2b089a3a8d45dde63",
+  "lunar_contacts": [
+   {
+    "code": "KPLO",
+    "station": "Madrid",
+    "dish": "DSS65",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "downlink_active": true,
+    "uplink_active": true,
+    "down_signals": [
+     {
+      "spacecraft": "KPLO",
+      "active": true,
+      "band": "S",
+      "dataRate": "8192",
+      "power_dBm": "-100"
+     },
+     {
+      "spacecraft": "KPLO",
+      "active": true,
+      "band": "X",
+      "dataRate": "8500000",
+      "power_dBm": "-85"
+     }
+    ]
+   }
+  ],
+  "lunar_downlink_active": true,
+  "dishes": [
+   {
+    "station": "Goldstone",
+    "dish": "DSS14",
+    "activity": "Engineering Upgrades",
+    "targets": [
+     "DSN"
+    ],
+    "up": [],
+    "down": []
+   },
+   {
+    "station": "Goldstone",
+    "dish": "DSS24",
+    "activity": "Antenna Preventative Maintenance",
+    "targets": [
+     "DSS"
+    ],
+    "up": [],
+    "down": []
+   },
+   {
+    "station": "Goldstone",
+    "dish": "DSS23",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "SOHO"
+    ],
+    "up": [
+     {
+      "spacecraft": "SOHO",
+      "active": true,
+      "band": "S",
+      "power_kW": "0.1"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "SOHO",
+      "active": true,
+      "band": "S",
+      "dataRate": "245800",
+      "power_dBm": "-120"
+     }
+    ]
+   },
+   {
+    "station": "Goldstone",
+    "dish": "DSS26",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "MMS1"
+    ],
+    "up": [
+     {
+      "spacecraft": "MMS1",
+      "active": true,
+      "band": "S",
+      "power_kW": "0.2"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "MMS1",
+      "active": true,
+      "band": "S",
+      "dataRate": "2500000",
+      "power_dBm": "-110"
+     }
+    ]
+   },
+   {
+    "station": "Madrid",
+    "dish": "DSS55",
+    "activity": "Engineering Upgrades",
+    "targets": [
+     "DSN"
+    ],
+    "up": [],
+    "down": []
+   },
+   {
+    "station": "Madrid",
+    "dish": "DSS53",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "EURC"
+    ],
+    "up": [
+     {
+      "spacecraft": "EURC",
+      "active": false,
+      "band": "S",
+      "power_kW": "0"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "EURC",
+      "active": false,
+      "band": "X",
+      "dataRate": "15620",
+      "power_dBm": "-140"
+     }
+    ]
+   },
+   {
+    "station": "Madrid",
+    "dish": "DSS65",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "KPLO"
+    ],
+    "up": [
+     {
+      "spacecraft": "KPLO",
+      "active": true,
+      "band": "S",
+      "power_kW": "0.2"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "KPLO",
+      "active": true,
+      "band": "S",
+      "dataRate": "8192",
+      "power_dBm": "-100"
+     },
+     {
+      "spacecraft": "KPLO",
+      "active": true,
+      "band": "X",
+      "dataRate": "8500000",
+      "power_dBm": "-85"
+     }
+    ]
+   },
+   {
+    "station": "Madrid",
+    "dish": "DSS63",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "JNO"
+    ],
+    "up": [
+     {
+      "spacecraft": "JNO",
+      "active": true,
+      "band": "X",
+      "power_kW": "18"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "JNO",
+      "active": true,
+      "band": "X",
+      "dataRate": "152800",
+      "power_dBm": "-130"
+     }
+    ]
+   },
+   {
+    "station": "Madrid",
+    "dish": "DSS56",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "RST"
+    ],
+    "up": [
+     {
+      "spacecraft": "RST",
+      "active": false,
+      "band": "S",
+      "power_kW": "0"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "RST",
+      "active": false,
+      "band": "S",
+      "dataRate": "0",
+      "power_dBm": "-140"
+     }
+    ]
+   },
+   {
+    "station": "Canberra",
+    "dish": "DSS36",
+    "activity": "Antenna Preventative Maintenance",
+    "targets": [
+     "DSS"
+    ],
+    "up": [],
+    "down": []
+   },
+   {
+    "station": "Canberra",
+    "dish": "DSS43",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "NHPC"
+    ],
+    "up": [
+     {
+      "spacecraft": "NHPC",
+      "active": true,
+      "band": "S",
+      "power_kW": "18"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "NHPC",
+      "active": true,
+      "band": "X",
+      "dataRate": "749.4",
+      "power_dBm": "-150"
+     },
+     {
+      "spacecraft": "NHPC",
+      "active": true,
+      "band": "X",
+      "dataRate": "0",
+      "power_dBm": "-160"
+     }
+    ]
+   },
+   {
+    "station": "Canberra",
+    "dish": "DSS34",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "SWFO"
+    ],
+    "up": [
+     {
+      "spacecraft": "SWFO",
+      "active": false,
+      "band": "S",
+      "power_kW": "0"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "SWFO",
+      "active": false,
+      "band": "S",
+      "dataRate": "0",
+      "power_dBm": "-160"
+     }
+    ]
+   },
+   {
+    "station": "Canberra",
+    "dish": "DSS35",
+    "activity": "Spacecraft Telemetry, Tracking, and Command",
+    "targets": [
+     "STA"
+    ],
+    "up": [
+     {
+      "spacecraft": "STA",
+      "active": false,
+      "band": "S",
+      "power_kW": "0"
+     }
+    ],
+    "down": [
+     {
+      "spacecraft": "STA",
+      "active": false,
+      "band": "X",
+      "dataRate": "0",
+      "power_dBm": "-480"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,10 +1,13 @@
 import type {
   CreditsFile,
   DeepNest,
+  DsnConfig,
   EventCatalog,
   GravityLegend,
+  KaguyaLrs,
   LegendSpec,
   MoonEvent,
+  ProvenanceFile,
   RadarSection,
   Recording,
   SpacecraftEphem,
@@ -357,6 +360,138 @@ function legendFrom(
     source: layer.source?.credit ?? layer.source?.citation ?? layer.source?.name ?? "",
     legendImage: image,
   };
+}
+
+interface RawKaguyaTrack {
+  id: string;
+  region: string;
+  product_id?: string;
+  observation_start_utc?: string;
+  observation_stop_utc?: string;
+  displayed_segment?: {
+    length_km?: number;
+    start?: { lat: number; lon_east_0_360: number };
+    end?: { lat: number; lon_east_0_360: number };
+  };
+  ground_track?: number[][];
+  images?: { texture?: { y0_px?: number; y1_px?: number } };
+}
+
+interface RawKaguya {
+  schema?: string;
+  dataset?: string;
+  dataset_page?: string;
+  attribution?: string;
+  status?: string;
+  instrument?: { name?: string; center_frequency_mhz?: number; note?: string };
+  depth?: {
+    range_pixel_m?: number;
+    displayed_apparent_depth_range_m?: [number, number];
+    real_depth_formula?: string;
+    eps_r_assumed?: number;
+    eps_r_note?: string;
+  };
+  interpretation_notes?: string[];
+  tracks?: RawKaguyaTrack[];
+}
+
+export async function loadKaguyaLrs(): Promise<KaguyaLrs | null> {
+  const raw = await fetchJson<RawKaguya>("radar/kaguya_lrs.json");
+  if (raw?.schema !== "live-moon/radar/kaguya-lrs/v1" || !raw.tracks?.length) return null;
+  const tracks = raw.tracks
+    .map((track) => {
+      const points = track.ground_track ?? [];
+      if (points.length < 2) return null;
+      const mapped = points.map((pt) => ({
+        lat: pt[0] ?? 0,
+        lon: pt[1] ?? 0,
+        distM: (pt[2] ?? 0) * 1000,
+      }));
+      const mid = mapped[Math.floor(mapped.length / 2)] ?? mapped[0];
+      const start = track.displayed_segment?.start;
+      const end = track.displayed_segment?.end;
+      return {
+        id: track.id,
+        region: track.region,
+        productId: track.product_id ?? track.id,
+        observationStartUtc: track.observation_start_utc ?? "",
+        observationStopUtc: track.observation_stop_utc ?? "",
+        lengthKm: track.displayed_segment?.length_km ?? (mapped[mapped.length - 1]?.distM ?? 0) / 1000,
+        start: {
+          lat: start?.lat ?? mapped[0].lat,
+          lon: start?.lon_east_0_360 ?? mapped[0].lon,
+        },
+        end: {
+          lat: end?.lat ?? mapped[mapped.length - 1].lat,
+          lon: end?.lon_east_0_360 ?? mapped[mapped.length - 1].lon,
+        },
+        mid: { lat: mid.lat, lon: mid.lon },
+        textureY0: track.images?.texture?.y0_px ?? 0,
+        textureY1: track.images?.texture?.y1_px ?? 423,
+        track: mapped,
+      };
+    })
+    .filter((track): track is NonNullable<typeof track> => track != null);
+  if (tracks.length < 2) return null;
+  const depth = raw.depth?.displayed_apparent_depth_range_m ?? [-150, 2500];
+  return {
+    id: "kaguya_lrs",
+    name: "Kaguya (SELENE) Lunar Radar Sounder",
+    dataset: raw.dataset ?? "",
+    datasetPage: raw.dataset_page ?? "",
+    attribution: raw.attribution ?? "",
+    status: raw.status ?? "Historic (Kaguya LRS sounder observations, 2007-2008). Not live.",
+    frequencyMhz: raw.instrument?.center_frequency_mhz ?? 5,
+    instrumentNote: raw.instrument?.note ?? "",
+    rangePixelM: raw.depth?.range_pixel_m ?? 25,
+    epsR: raw.depth?.eps_r_assumed ?? 4,
+    epsRNote: raw.depth?.eps_r_note ?? "",
+    realDepthFormula: raw.depth?.real_depth_formula ?? "depth_m = apparent_depth_m / sqrt(eps_r)",
+    apparentDepthMinM: depth[0],
+    apparentDepthMaxM: depth[1],
+    panel: "radar/kaguya_lrs_radargram_panel.webp",
+    texture: "radar/kaguya_lrs_radargram.webp",
+    textureHeightPx: 854,
+    interpretationNotes: raw.interpretation_notes ?? [],
+    tracks,
+  };
+}
+
+interface RawDsnConfig {
+  schema?: string;
+  endpoint?: string;
+  poll_interval_s?: number;
+  idle_message?: string;
+  active_message_template?: string;
+  lunar_targets?: Record<string, { name?: string; agency?: string }>;
+}
+
+export async function loadDsnConfig(): Promise<DsnConfig | null> {
+  const raw = await fetchJson<RawDsnConfig>("dsn_config.json");
+  if (raw?.schema !== "live-moon/dsn-config/v1" || !raw.lunar_targets) return null;
+  const targets: DsnConfig["targets"] = {};
+  for (const [code, target] of Object.entries(raw.lunar_targets)) {
+    targets[code.toUpperCase()] = {
+      code: code.toUpperCase(),
+      name: target.name ?? code,
+      agency: target.agency ?? "",
+    };
+  }
+  return {
+    endpoint: raw.endpoint ?? "https://eyes.nasa.gov/dsn/data/dsn.xml",
+    pollIntervalS: raw.poll_interval_s ?? 60,
+    idleMessage:
+      raw.idle_message ??
+      "No lunar spacecraft appears in the live DSN Now feed right now.",
+    activeMessageTemplate: raw.active_message_template ?? "{dish} at {station} is in contact with {name} ({code}).",
+    targets,
+  };
+}
+
+export async function loadProvenance(): Promise<ProvenanceFile | null> {
+  const raw = await fetchJson<ProvenanceFile>("provenance.json");
+  if (raw?.schema !== "live-moon/provenance/v1" || !Array.isArray(raw.datasets)) return null;
+  return raw;
 }
 
 export async function loadLegend(): Promise<GravityLegend | null> {

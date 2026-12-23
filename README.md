@@ -23,7 +23,7 @@ npm run preview
 |---|---|
 | Live | Phase, terminator, libration, sub-Earth and sub-solar points computed in the browser |
 | Near-live | Spacecraft positions interpolated from pre-baked JPL Horizons vectors, labeled with the file timestamp |
-| Historic | Apollo seismograms, GRAIL gravity and crust, Chang'e-4 radar section |
+| Historic | Apollo seismograms, GRAIL gravity and crust, Chang'e-4 and Kaguya LRS radar sections |
 
 No working seismometer is currently on the Moon. The Apollo network ended on 30 September 1977.
 
@@ -31,7 +31,7 @@ No working seismometer is currently on the Moon. The Apollo network ended on 30 
 
 See [DATA.md](DATA.md) for every `public/data/` path and JSON schema. The QC checklist is [docs/qc-checklist.md](docs/qc-checklist.md). Pipeline notes are in [pipeline/README.md](pipeline/README.md).
 
-Share links use query parameters, for example `?event=a14_sivb` or `?event=apollo14-sivb`.
+Share links use query parameters, for example `?event=a14_sivb`, `?event=apollo14-sivb`, `?radar=1`, or `?kaguya=crisium`. Audit & Provenance opens the checksum manifest in `public/data/provenance.json`.
 
 ## Deploy
 
