@@ -84,7 +84,15 @@ export class MoonScene {
   private catalogEvents: MoonEvent[] = [];
   private clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
   private cutaway = 0;
-  private fly: { from: THREE.Vector3; to: THREE.Vector3; target: THREE.Vector3; t: number } | null = null;
+  private fly: {
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    fromTarget: THREE.Vector3;
+    target: THREE.Vector3;
+    start: number;
+    duration: number;
+  } | null = null;
+  private radarLabelAt: THREE.Vector3 | null = null;
   textureNote = "procedural fallback";
   craftFixes: CraftFix[] = [];
 
@@ -333,22 +341,28 @@ export class MoonScene {
 
   async setRadar(section: RadarSection | null, visible: boolean): Promise<void> {
     this.radarGroup.clear();
+    this.radarLabelAt = null;
+    const label = this.labelNodes.get("radar-ce4");
+    if (label) label.style.display = "none";
     if (!section || !visible || section.track.length < 2) {
       this.radarGroup.visible = false;
       return;
     }
     this.radarGroup.visible = true;
     const step = Math.max(1, Math.floor(section.track.length / 420));
-    const track = section.track.filter((_, i) => i % step === 0 || i === section.track.length - 1);
+    const rawTrack = section.track.filter((_, i) => i % step === 0 || i === section.track.length - 1);
+    const track = exaggerateRadarTrack(rawTrack);
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
-    // 208 m is invisible at globe scale; ×500 keeps the curtain readable while the panel states true depth.
-    const depthScene = ((section.depthMaxM - Math.min(0, section.depthMinM)) / 1000 / MOON_RADIUS_KM) * 500;
+    // True 208 m depth and 1.74 km traverse are sub-pixel on the globe, so the
+    // fence rises outward from the surface with a readable exaggerated footprint.
+    const baseR = SCENE_RADIUS * 1.002;
+    const fenceHeight = 0.22;
     track.forEach((pt, i) => {
-      const top = latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.002);
-      const bottom = latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.002 - depthScene);
-      positions.push(top.x, top.y, top.z, bottom.x, bottom.y, bottom.z);
+      const base = latLonToScene(pt.lat, pt.lon, baseR);
+      const top = latLonToScene(pt.lat, pt.lon, baseR + fenceHeight);
+      positions.push(base.x, base.y, base.z, top.x, top.y, top.z);
       const u = i / (track.length - 1);
       uvs.push(u, 1, u, 0);
       if (i < track.length - 1) {
@@ -365,21 +379,53 @@ export class MoonScene {
       loader.load(dataUrl(section.panel), resolve, undefined, () => resolve(null));
     });
     if (tex) tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex ?? undefined,
-      color: tex ? 0xffffff : 0x88ccee,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.96,
-    });
-    this.radarGroup.add(new THREE.Mesh(geo, mat));
-    const trackPts = track.map((pt) => latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.006));
+    const fence = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: 0x4fd2ff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      }),
+    );
+    fence.renderOrder = 2;
+    this.radarGroup.add(fence);
+    if (tex) {
+      const radargram = new THREE.Mesh(
+        geo.clone(),
+        new THREE.MeshBasicMaterial({
+          map: tex,
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      radargram.renderOrder = 3;
+      this.radarGroup.add(radargram);
+    }
+    const footprint = track.map((pt) => latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.008));
+    const footprintCurve = new THREE.CatmullRomCurve3(footprint);
     this.radarGroup.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(trackPts),
-        new THREE.LineBasicMaterial({ color: 0xf0c36a }),
+      new THREE.Mesh(
+        new THREE.TubeGeometry(footprintCurve, Math.max(24, footprint.length), 0.007, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xf0c36a }),
       ),
     );
+    const rim = track.map((pt) => latLonToScene(pt.lat, pt.lon, baseR + fenceHeight));
+    const rimCurve = new THREE.CatmullRomCurve3(rim);
+    this.radarGroup.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(rimCurve, Math.max(24, rim.length), 0.005, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xb8f3ff }),
+      ),
+    );
+    const mid = track[Math.floor(track.length / 2)] ?? track[0];
+    this.radarLabelAt = latLonToScene(mid.lat, mid.lon, baseR + fenceHeight + 0.02);
+    this.ensureLabel("radar-ce4", "Chang'e-4 LPR · exaggerated fence", "radar");
   }
 
   applyAstronomy(state: LunarState, followEarth: boolean): void {
@@ -393,30 +439,52 @@ export class MoonScene {
   }
 
   flyToLatLon(lat: number, lon: number, distance = 2.15): void {
-    const target = latLonToScene(lat, lon, 1).normalize();
-    this.fly = {
-      from: this.camera.position.clone(),
-      to: target.multiplyScalar(distance),
-      target: new THREE.Vector3(0, 0, 0),
-      t: 0,
-    };
+    const dir = latLonToScene(lat, lon, 1).normalize();
+    this.startFly(dir.multiplyScalar(distance), new THREE.Vector3(0, 0, 0));
   }
 
   flyToRadar(section: RadarSection): void {
-    this.flyToLatLon(section.landing.lat, section.landing.lon, 2.35);
+    const site = latLonToScene(section.landing.lat, section.landing.lon, 1).normalize();
+    const helper = Math.abs(site.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(site, helper).normalize();
+    const bitangent = new THREE.Vector3().crossVectors(site, tangent).normalize();
+    // Keep the orbit target at the Moon centre so OrbitControls minDistance
+    // does not shove the camera off the Von Kármán site after the fly-in.
+    const cameraPos = site
+      .clone()
+      .multiplyScalar(0.96)
+      .addScaledVector(tangent, -0.16)
+      .addScaledVector(bitangent, 0.08)
+      .normalize()
+      .multiplyScalar(2.72);
+    this.startFly(cameraPos, new THREE.Vector3(0, 0, 0));
+  }
+
+  private startFly(to: THREE.Vector3, target: THREE.Vector3): void {
+    this.fly = {
+      from: this.camera.position.clone(),
+      to: to.clone(),
+      fromTarget: this.controls.target.clone(),
+      target: target.clone(),
+      start: performance.now(),
+      duration: 900,
+    };
+  }
+
+  clearWavefront(): void {
+    if (!this.wave) return;
+    this.scene.remove(this.wave);
+    this.wave.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material as THREE.Material | undefined;
+      mat?.dispose();
+    });
+    this.wave = null;
   }
 
   showWavefront(event: MoonEvent, progress: number): void {
-    if (this.wave) {
-      this.scene.remove(this.wave);
-      this.wave.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        mesh.geometry?.dispose();
-        const mat = mesh.material as THREE.Material | undefined;
-        mat?.dispose();
-      });
-      this.wave = null;
-    }
+    this.clearWavefront();
     if (progress <= 0 || event.lat == null || event.lon == null) return;
     const maxDeg = 140;
     const radiusDeg = Math.max(0.4, progress * maxDeg);
@@ -517,11 +585,11 @@ export class MoonScene {
 
   render(): void {
     if (this.fly) {
-      this.fly.t = Math.min(1, this.fly.t + 0.035);
-      const k = 1 - Math.pow(1 - this.fly.t, 3);
+      const u = Math.min(1, (performance.now() - this.fly.start) / this.fly.duration);
+      const k = 1 - Math.pow(1 - u, 3);
       this.camera.position.lerpVectors(this.fly.from, this.fly.to, k);
-      this.controls.target.lerp(this.fly.target, 0.2);
-      if (this.fly.t >= 1) this.fly = null;
+      this.controls.target.lerpVectors(this.fly.fromTarget, this.fly.target, k);
+      if (u >= 1) this.fly = null;
     }
     this.controls.update();
     if (this.cutaway > 0.01) this.syncClipPlane();
@@ -596,12 +664,18 @@ export class MoonScene {
       const x = (p.x * 0.5 + 0.5) * w;
       const y = (-p.y * 0.5 + 0.5) * h;
       const facing = pos.clone().normalize().dot(this.camera.position.clone().normalize()) > 0.05;
-      if (behind || !facing || x < 0 || y < 0 || x > w || y > h) {
+      const pad = 10;
+      const lw = el.offsetWidth || 96;
+      const lh = el.offsetHeight || 14;
+      const nearView = x > -lw && y > -lh && x < w + lw && y < h + lh;
+      if (behind || !facing || !nearView) {
         el.style.display = "none";
         return;
       }
+      const cx = THREE.MathUtils.clamp(x, pad, Math.max(pad, w - pad - lw));
+      const cy = THREE.MathUtils.clamp(y, pad, Math.max(pad, h - pad - lh));
       el.style.display = "block";
-      el.style.transform = `translate(${x}px, ${y}px)`;
+      el.style.transform = `translate(${cx}px, ${cy}px)`;
     };
 
     for (const child of this.stations.children) {
@@ -614,7 +688,35 @@ export class MoonScene {
         this.craftGroup.visible && view.marker.visible,
       );
     }
+    if (this.radarLabelAt) {
+      project(this.radarLabelAt, this.labelNodes.get("radar-ce4"), this.radarGroup.visible);
+    }
   }
+}
+
+function exaggerateRadarTrack(
+  track: Array<{ lat: number; lon: number }>,
+): Array<{ lat: number; lon: number }> {
+  if (track.length < 2) return track;
+  let lat0 = 0;
+  let lon0 = 0;
+  for (const pt of track) {
+    lat0 += pt.lat;
+    lon0 += pt.lon;
+  }
+  lat0 /= track.length;
+  lon0 /= track.length;
+  const cosLat = Math.cos((lat0 * Math.PI) / 180);
+  let maxOff = 0;
+  for (const pt of track) {
+    maxOff = Math.max(maxOff, Math.hypot(pt.lat - lat0, (pt.lon - lon0) * cosLat));
+  }
+  const targetDeg = 3.4;
+  const scale = maxOff > 1e-6 ? Math.max(1, targetDeg / maxOff) : 1;
+  return track.map((pt) => ({
+    lat: lat0 + (pt.lat - lat0) * scale,
+    lon: lon0 + (pt.lon - lon0) * scale,
+  }));
 }
 
 function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {

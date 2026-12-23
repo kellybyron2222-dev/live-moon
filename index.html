@@ -22,15 +22,20 @@
           <h1>Live Moon Model</h1>
         </div>
         <div class="badges" id="badges">
-          <span class="badge live" id="badge-live">Live · astronomy-engine</span>
-          <span class="badge near" id="badge-ephem">Near-live · ephemeris</span>
-          <span class="badge hist">Historic · Apollo / GRAIL / radar</span>
+          <span class="badge live" id="badge-live"><span class="badge-short">Live</span><span class="badge-long">Live · astronomy-engine</span></span>
+          <span class="badge near" id="badge-ephem"><span class="badge-short">Near-live</span><span class="badge-long">Near-live · ephemeris</span></span>
+          <span class="badge hist"><span class="badge-short">Historic</span><span class="badge-long">Historic · Apollo / GRAIL / radar</span></span>
         </div>
         <div class="top-actions">
           <button type="button" id="btn-credits">Credits</button>
           <button type="button" id="btn-share">Copy link</button>
         </div>
       </header>
+
+      <nav class="mobile-bar" id="mobile-bar" aria-label="Mobile panels">
+        <button type="button" id="btn-mobile-layers">Layers</button>
+        <button type="button" id="btn-mobile-catalog">Catalog</button>
+      </nav>
 
       <aside class="panel left" id="panel-left">
         <button type="button" class="panel-toggle" data-panel="panel-left">Layers</button>
@@ -44,6 +49,7 @@
             <div class="row">
               <button type="button" id="btn-tour-prev">Previous</button>
               <button type="button" id="btn-tour-next">Next stop</button>
+              <button type="button" id="btn-tour-exit" hidden>Exit tour</button>
             </div>
           </div>
 
@@ -81,8 +87,12 @@
 
           <h2>Overlays</h2>
           <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
+          <label class="check"><input type="checkbox" id="toggle-follow-earth" checked /> Follow Earth</label>
           <label class="check"><input type="checkbox" id="toggle-radar" /> Chang'e-4 radar section</label>
           <button type="button" id="btn-fly-radar">Fly to Yutu-2 traverse</button>
+          <p class="hint" id="radar-scale-note" hidden>
+            3D radar fence is vertically and laterally exaggerated so the 1.74 km Yutu-2 traverse and ~208 m section are visible on the globe. True depth is labeled on the radargram.
+          </p>
           <p class="hint" id="dsn-status">DSN: checking…</p>
         </div>
       </aside>
@@ -118,7 +128,10 @@
       </aside>
 
       <section class="radar-panel" id="radar-panel" hidden>
-        <div class="player-kicker">Historic · Chang'e-4 LPR</div>
+        <div class="radar-head">
+          <div class="player-kicker">Historic · Chang'e-4 LPR</div>
+          <button type="button" id="btn-radar-close" aria-label="Close radar panel">×</button>
+        </div>
         <img id="radar-image" alt="Chang'e-4 radargram" />
         <p class="hint" id="radar-caption"></p>
       </section>
