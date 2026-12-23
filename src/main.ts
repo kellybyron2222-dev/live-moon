@@ -13,6 +13,7 @@ import {
   loadTrace,
   resolveEventId,
 } from "./data";
+import { summarizeDsnXml } from "./dsn";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView } from "./seismogram";
 import type {
@@ -51,6 +52,7 @@ let replayDuration = 19.5;
 let replaying = false;
 let radarOn = false;
 let tourIndex = 0;
+let tourActive = false;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -68,7 +70,33 @@ function currentShareUrl(): string {
   if (cut > 0) url.searchParams.set("cutaway", cut.toFixed(2));
   if (!live) url.searchParams.set("t", currentTime.toISOString());
   if (radarOn) url.searchParams.set("radar", "1");
+  if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
   return url.toString();
+}
+
+function setFollowEarth(on: boolean): void {
+  followEarth = on;
+  const toggle = document.getElementById("toggle-follow-earth") as HTMLInputElement | null;
+  if (toggle) toggle.checked = on;
+}
+
+function setBadge(id: string, short: string, long: string): void {
+  const el = $(id);
+  el.innerHTML = `<span class="badge-short">${escapeHtml(short)}</span><span class="badge-long">${escapeHtml(long)}</span>`;
+}
+
+function isMobileLayout(): boolean {
+  return window.matchMedia("(max-width: 860px)").matches;
+}
+
+function setCatalogOpen(open: boolean): void {
+  $("panel-right").classList.toggle("open", open);
+  $("btn-mobile-catalog").classList.toggle("active", open);
+}
+
+function setLayersOpen(open: boolean): void {
+  $("panel-left").classList.toggle("open", open);
+  $("btn-mobile-layers").classList.toggle("active", open);
 }
 
 function visibleEvents(): MoonEvent[] {
@@ -99,7 +127,10 @@ function renderCatalog(): void {
     const when = event.time ? event.time.replace("T", " ").replace("Z", " UTC") : "time unknown";
     const where = event.lat == null ? "unlocated" : `${event.lat.toFixed(2)}°, ${event.lon!.toFixed(2)}°E`;
     btn.innerHTML = `${event.name}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}</span>`;
-    btn.addEventListener("click", () => void selectEvent(event, true));
+    btn.addEventListener("click", () => {
+      void selectEvent(event, true);
+      if (isMobileLayout()) setCatalogOpen(false);
+    });
     li.appendChild(btn);
     list.appendChild(li);
   }
@@ -131,9 +162,29 @@ function updateAstroHud(): void {
     <dt>Distance</dt><dd>${state.distanceKm.toFixed(0)} km</dd>
     <dt>Textures</dt><dd>${scene.textureNote}</dd>
   `;
-  $("badge-live").textContent = live ? "Live · astronomy-engine" : "Scrubbed · astronomy-engine";
+  setBadge(
+    "badge-live",
+    live ? "Live" : "Scrubbed",
+    live ? "Live · astronomy-engine" : "Scrubbed · astronomy-engine",
+  );
   scene.applyAstronomy(state, followEarth);
   scene.updateSpacecraft(currentTime);
+}
+
+function clearSelectedEvent(): void {
+  selected = null;
+  traces = [];
+  replaying = false;
+  audio.stop();
+  scene.clearWavefront();
+  seismogram.setTraces([]);
+  seismogram.setProgress(0);
+  setText("player-title", "No event selected");
+  setText("player-kicker", "Historic replay");
+  setText("trace-label", "Trace idle");
+  setText("audio-label", "Audio idle");
+  $("inspect").textContent = "Click a station, event, or orbiter.";
+  renderCatalog();
 }
 
 async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
@@ -144,6 +195,7 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
   const depth = event.depthKm == null ? "depth unpublished" : `Depth ${event.depthKm} km.`;
   $("inspect").textContent = `${event.notes} ${depth}`.trim();
   if (fly && event.lat != null && event.lon != null) {
+    setFollowEarth(false);
     scene.flyToLatLon(event.lat, event.lon, (event.depthKm ?? 0) > 200 ? 2.4 : 2.05);
   }
   traces = [];
@@ -180,7 +232,7 @@ async function playSelected(): Promise<void> {
   replaying = true;
   replayT0 = performance.now();
   replayDuration = primary.audioDurationS || 19.5;
-  followEarth = false;
+  setFollowEarth(false);
   if (selected.lat != null && selected.lon != null) {
     scene.flyToLatLon(selected.lat, selected.lon, 2.05);
   }
@@ -233,7 +285,7 @@ function renderRadarPanel(section: RadarSection | null, open: boolean): void {
   img.alt = "Chang'e-4 low-frequency radargram";
   setText(
     "radar-caption",
-    `${section.name}. Depth axis uses an assumed ${section.velocityMPerNs} m/ns (${section.depthMinM} to ${section.depthMaxM} m). Ground-track spacing along the Roncoroni et al. (2024) rover path is approximate. ${section.caveat}`,
+    `${section.name}. Depth axis uses an assumed ${section.velocityMPerNs} m/ns (${section.depthMinM} to ${section.depthMaxM} m). Ground-track spacing along the Roncoroni et al. (2024) rover path is approximate. The globe fence is vertically and laterally exaggerated for visibility: true path length is ${section.pathLengthM.toFixed(0)} m. ${section.caveat}`,
   );
 }
 
@@ -242,8 +294,9 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
   ($("toggle-radar") as HTMLInputElement).checked = on;
   await scene.setRadar(radar, on);
   renderRadarPanel(radar, on);
+  $("radar-scale-note").hidden = !on;
   if (on && fly && radar) {
-    followEarth = false;
+    setFollowEarth(false);
     scene.flyToRadar(radar);
   }
 }
@@ -255,11 +308,38 @@ function renderTour(): void {
   setText("tour-title", stop.title);
   setText("tour-sub", stop.subtitle);
   setText("tour-caption", stop.caption);
+  const next = $("btn-tour-next") as HTMLButtonElement;
+  const prev = $("btn-tour-prev") as HTMLButtonElement;
+  const exit = $("btn-tour-exit") as HTMLButtonElement;
+  prev.disabled = tourActive && tourIndex <= 0;
+  if (!tourActive) {
+    next.disabled = false;
+    next.textContent = "Start tour";
+    exit.hidden = true;
+  } else if (tourIndex >= tour.length - 1) {
+    next.disabled = false;
+    next.textContent = "Finish";
+    exit.hidden = false;
+  } else {
+    next.disabled = false;
+    next.textContent = "Next stop";
+    exit.hidden = false;
+  }
+}
+
+function resolveTourIndex(token: string): number {
+  const byId = tour.findIndex((s) => s.id === token);
+  if (byId >= 0) return byId;
+  const numeric = Number(token);
+  if (Number.isInteger(numeric) && numeric >= 1 && numeric <= tour.length) return numeric - 1;
+  return -1;
 }
 
 async function applyTourStop(index: number): Promise<void> {
   if (!tour.length) return;
-  tourIndex = (index + tour.length) % tour.length;
+  if (index < 0 || index >= tour.length) return;
+  tourActive = true;
+  tourIndex = index;
   const stop = tour[tourIndex];
   renderTour();
   const layerBtn = document.querySelector<HTMLButtonElement>(`#layer-switch button[data-layer="${stop.layer}"]`);
@@ -267,15 +347,25 @@ async function applyTourStop(index: number): Promise<void> {
   const cut = stop.cutaway ? 0.72 : 0;
   ($("cutaway") as HTMLInputElement).value = String(cut);
   scene.setCutaway(cut);
-  followEarth = false;
+  setFollowEarth(false);
   live = true;
-  scene.flyToLatLon(stop.lat, stop.lon, cameraDistanceForAltitude(stop.camera_alt_km));
   if (stop.event_id) {
     const event = catalog.events.find((e) => e.id === stop.event_id);
     if (event) await selectEvent(event, false);
+  } else {
+    clearSelectedEvent();
   }
   await setRadarVisible(Boolean(stop.radar_id), Boolean(stop.radar_id));
-  if (stop.radar_id && radar) scene.flyToLatLon(stop.lat, stop.lon, cameraDistanceForAltitude(stop.camera_alt_km));
+  if (!(stop.radar_id && radar)) {
+    scene.flyToLatLon(stop.lat, stop.lon, cameraDistanceForAltitude(stop.camera_alt_km));
+  }
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function exitTour(): void {
+  tourActive = false;
+  renderTour();
+  history.replaceState(null, "", currentShareUrl());
 }
 
 function renderCredits(file: CreditsFile | null): void {
@@ -333,10 +423,7 @@ async function checkDsn(): Promise<void> {
     const res = await fetch("https://eyes.nasa.gov/dsn/data/dsn.xml");
     if (!res.ok) throw new Error("dsn http");
     const text = await res.text();
-    const lunar = ["LRO", "CH2", "KPLO", "DANURI", "ARTEMIS"].some((name) => text.toUpperCase().includes(name));
-    el.textContent = lunar
-      ? "DSN: a lunar spacecraft name appears in the current XML."
-      : "DSN: idle for lunar craft (no lunar downlink in the current XML).";
+    el.textContent = summarizeDsnXml(text);
   } catch {
     el.textContent = "DSN: live XML unavailable from this browser; indicator idle.";
   }
@@ -345,14 +432,14 @@ async function checkDsn(): Promise<void> {
 function bindUi(): void {
   $("btn-live").addEventListener("click", () => {
     live = true;
-    followEarth = true;
+    setFollowEarth(true);
     $("btn-live").classList.add("active");
     $("btn-event-time").classList.remove("active");
   });
   $("btn-event-time").addEventListener("click", () => {
     if (!selected?.time) return;
     live = false;
-    followEarth = false;
+    setFollowEarth(false);
     currentTime = new Date(selected.time);
     $("btn-event-time").classList.add("active");
     $("btn-live").classList.remove("active");
@@ -361,7 +448,7 @@ function bindUi(): void {
     const value = (ev.target as HTMLInputElement).value;
     if (!value) return;
     live = false;
-    followEarth = false;
+    setFollowEarth(false);
     currentTime = new Date(value);
     $("btn-live").classList.remove("active");
   });
@@ -382,10 +469,24 @@ function bindUi(): void {
   $("toggle-craft").addEventListener("change", (ev) => {
     scene.setSpacecraftVisible((ev.target as HTMLInputElement).checked);
   });
+  $("toggle-follow-earth").addEventListener("change", (ev) => {
+    setFollowEarth((ev.target as HTMLInputElement).checked);
+  });
   $("toggle-radar").addEventListener("change", (ev) => {
     void setRadarVisible((ev.target as HTMLInputElement).checked, false);
   });
   $("btn-fly-radar").addEventListener("click", () => void setRadarVisible(true, true));
+  $("btn-radar-close").addEventListener("click", () => void setRadarVisible(false, false));
+  $("btn-mobile-catalog").addEventListener("click", () => {
+    const open = !$("panel-right").classList.contains("open");
+    setCatalogOpen(open);
+    if (open) setLayersOpen(false);
+  });
+  $("btn-mobile-layers").addEventListener("click", () => {
+    const open = !$("panel-left").classList.contains("open");
+    setLayersOpen(open);
+    if (open) setCatalogOpen(false);
+  });
   $("type-filters").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     if (!btn?.dataset.type) return;
@@ -404,8 +505,22 @@ function bindUi(): void {
     renderCredits(credits);
     ($("credits") as HTMLDialogElement).showModal();
   });
-  $("btn-tour-prev").addEventListener("click", () => void applyTourStop(tourIndex - 1));
-  $("btn-tour-next").addEventListener("click", () => void applyTourStop(tourIndex + 1));
+  $("btn-tour-prev").addEventListener("click", () => {
+    if (!tourActive) return;
+    void applyTourStop(tourIndex - 1);
+  });
+  $("btn-tour-next").addEventListener("click", () => {
+    if (!tourActive) {
+      void applyTourStop(0);
+      return;
+    }
+    if (tourIndex >= tour.length - 1) {
+      exitTour();
+      return;
+    }
+    void applyTourStop(tourIndex + 1);
+  });
+  $("btn-tour-exit").addEventListener("click", () => exitTour());
   $("btn-share").addEventListener("click", async () => {
     const link = currentShareUrl();
     try {
@@ -423,7 +538,7 @@ function bindUi(): void {
     });
   }
   canvas.addEventListener("pointerdown", () => {
-    followEarth = false;
+    setFollowEarth(false);
   });
   canvas.addEventListener("click", (ev) => {
     const pick = scene.pick(ev.clientX, ev.clientY, canvas);
@@ -459,7 +574,7 @@ async function applyQuery(): Promise<void> {
   const t = q.get("t");
   if (t) {
     live = false;
-    followEarth = true;
+    setFollowEarth(true);
     currentTime = new Date(t);
   }
   const eventId = q.get("event");
@@ -472,7 +587,7 @@ async function applyQuery(): Promise<void> {
   if (q.get("radar") === "1") await setRadarVisible(true, true);
   const tourId = q.get("tour");
   if (tourId) {
-    const idx = tour.findIndex((s) => s.id === tourId);
+    const idx = resolveTourIndex(tourId);
     if (idx >= 0) await applyTourStop(idx);
   }
 }
@@ -511,11 +626,13 @@ async function boot(): Promise<void> {
   await scene.loadTextures();
   if (ephem) {
     const stamp = ephem.generated.replace("T", " ").replace("Z", " UTC");
-    $("badge-ephem").textContent = ephem.nearLive
-      ? `Near-live · Horizons ${stamp}`
-      : `Ephemeris · ${stamp}`;
+    setBadge(
+      "badge-ephem",
+      "Near-live",
+      ephem.nearLive ? `Near-live · Horizons ${stamp}` : `Ephemeris · ${stamp}`,
+    );
   } else {
-    $("badge-ephem").textContent = "Near-live · ephemeris missing";
+    setBadge("badge-ephem", "Near-live", "Near-live · ephemeris missing");
   }
   renderCatalog();
   renderTour();
@@ -529,6 +646,10 @@ async function boot(): Promise<void> {
     selected: () => selected?.id ?? null,
     traces: () => traces.map((t) => ({ eventId: t.eventId, station: t.station, channel: t.channel, n: t.samples.length })),
     audio: () => ({ mode: audio.mode, label: audio.label }),
+    camera: () => scene.camera.position.toArray(),
+    followEarth: () => followEarth,
+    radarOn: () => radarOn,
+    tour: () => (tourActive ? tour[tourIndex]?.id ?? null : null),
   };
 }
 
