@@ -1,3 +1,5 @@
+import type { DsnConfig } from "./types";
+
 export interface DsnSignal {
   kind: "uplink" | "downlink";
   active: boolean;
@@ -16,19 +18,17 @@ export interface DsnContact {
   signals: DsnSignal[];
 }
 
-const LUNAR_NAMES: Record<string, string> = {
-  LRO: "LRO",
-  CH2: "Chandrayaan-2",
-  CH2O: "Chandrayaan-2",
-  KPLO: "Danuri (KPLO)",
-  DANURI: "Danuri (KPLO)",
-  THB: "Queqiao (THB)",
-  THC: "Queqiao-2 (THC)",
+const FALLBACK_NAMES: Record<string, string> = {
+  LRO: "Lunar Reconnaissance Orbiter",
+  KPLO: "Danuri (Korea Pathfinder Lunar Orbiter)",
+  THB: "ARTEMIS P1 (THEMIS-B)",
+  THC: "ARTEMIS P2 (THEMIS-C)",
   CAPS: "CAPSTONE",
-  CAPSTONE: "CAPSTONE",
-  ARTEMIS: "ARTEMIS",
-  THA: "ARTEMIS",
+  CH2O: "Chandrayaan-2 Orbiter",
 };
+
+const FALLBACK_IDLE =
+  "No lunar spacecraft appears in the live DSN Now feed right now. That means no Deep Space Network dish is currently downlinking a tracked lunar mission: the DSN schedules passes for each spacecraft, so lunar orbiters show up only during their scheduled contacts. Orbiter positions on the globe still come from the pre-baked JPL Horizons ephemeris.";
 
 function attr(tag: string, name: string): string {
   const match = tag.match(new RegExp(`\\b${name}="([^"]*)"`, "i"));
@@ -55,12 +55,30 @@ function formatFrequency(hz: number): string {
   return `${hz} Hz`;
 }
 
-function lunarDisplayName(code: string): string | null {
-  const key = code.trim().toUpperCase();
-  return LUNAR_NAMES[key] ?? null;
+function nameMap(config?: DsnConfig | null): Record<string, string> {
+  if (!config) return FALLBACK_NAMES;
+  const names: Record<string, string> = {};
+  for (const [code, target] of Object.entries(config.targets)) {
+    names[code.toUpperCase()] = target.name;
+  }
+  return names;
 }
 
-export function parseDsnContacts(xml: string): DsnContact[] {
+function lunarDisplayName(code: string, names: Record<string, string>): string | null {
+  const key = code.trim().toUpperCase();
+  return names[key] ?? null;
+}
+
+export function parseDsnTimestamp(xml: string): string | null {
+  const match = xml.match(/<timestamp>\s*(\d+)\s*<\/timestamp>/i);
+  if (!match) return null;
+  const ms = Number(match[1]);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return new Date(ms).toISOString().replace(".000", "");
+}
+
+export function parseDsnContacts(xml: string, config?: DsnConfig | null): DsnContact[] {
+  const names = nameMap(config);
   const contacts: DsnContact[] = [];
   const stationRe = /<station\b([^>]*)\/?>/gi;
   const dishRe = /<dish\b([^>]*)>([\s\S]*?)<\/dish>/gi;
@@ -93,7 +111,7 @@ export function parseDsnContacts(xml: string): DsnContact[] {
     let signalMatch: RegExpExecArray | null;
     while ((signalMatch = signalRe.exec(body))) {
       const spacecraft = attr(signalMatch[2], "spacecraft");
-      if (!lunarDisplayName(spacecraft)) continue;
+      if (!lunarDisplayName(spacecraft, names)) continue;
       signals.push({
         kind: signalMatch[1].toLowerCase() === "upsignal" ? "uplink" : "downlink",
         active: attr(signalMatch[2], "active").toLowerCase() === "true",
@@ -105,9 +123,9 @@ export function parseDsnContacts(xml: string): DsnContact[] {
     }
     const targetName = attr(body.match(/<target\b([^>]*)\/?>/i)?.[1] ?? "", "name");
     const codes = new Set(signals.map((s) => s.spacecraft.toUpperCase()));
-    if (lunarDisplayName(targetName)) codes.add(targetName.toUpperCase());
+    if (lunarDisplayName(targetName, names)) codes.add(targetName.toUpperCase());
     for (const code of codes) {
-      const displayName = lunarDisplayName(code);
+      const displayName = lunarDisplayName(code, names);
       if (!displayName) continue;
       contacts.push({
         spacecraft: code,
@@ -124,7 +142,7 @@ export function parseDsnContacts(xml: string): DsnContact[] {
 
 function describeSignal(signal: DsnSignal): string {
   const bits = [signal.active ? "active" : "inactive"];
-  if (signal.band) bits.push(signal.band);
+  if (signal.band) bits.push(`${signal.band}-band`);
   const rate = formatRate(signal.dataRate);
   if (rate) bits.push(rate);
   const freq = formatFrequency(signal.frequency);
@@ -132,20 +150,30 @@ function describeSignal(signal: DsnSignal): string {
   return `${signal.kind} ${bits.join(" ")}`;
 }
 
-export function summarizeDsnXml(xml: string): string {
-  const contacts = parseDsnContacts(xml);
+export function summarizeDsnXml(xml: string, config?: DsnConfig | null): string {
+  const contacts = parseDsnContacts(xml, config);
+  const stamp = parseDsnTimestamp(xml);
+  const stampText = stamp ? ` Feed timestamp ${stamp}.` : "";
   if (!contacts.length) {
-    return "DSN: idle for lunar craft (no lunar downlink in the current XML).";
+    const idle = config?.idleMessage ?? FALLBACK_IDLE;
+    return `DSN: ${idle}${stampText}`;
   }
   const parts = contacts.map((contact) => {
-    const where = `${contact.dish} (${contact.station})`;
+    const where = `${contact.dish} at ${contact.station}`;
+    const headline = config?.activeMessageTemplate
+      ? config.activeMessageTemplate
+          .replaceAll("{dish}", contact.dish)
+          .replaceAll("{station}", contact.station)
+          .replaceAll("{name}", contact.displayName)
+          .replaceAll("{code}", contact.spacecraft)
+      : `${where} is in contact with ${contact.displayName} (${contact.spacecraft}).`;
     if (!contact.signals.length) {
-      return `${contact.displayName} listed on ${where}; no signal details in the XML`;
+      return `${headline} No signal details in the XML.`;
     }
     const active = contact.signals.filter((s) => s.active);
     const signalText = (active.length ? active : contact.signals).map(describeSignal).join(", ");
     const activity = active.length ? signalText : `no active downlink/uplink (${signalText})`;
-    return `${contact.displayName} on ${where} · ${activity}`;
+    return `${contact.displayName} (${contact.spacecraft}) on ${where} · ${activity}`;
   });
-  return `DSN: ${parts.join("; ")}.`;
+  return `DSN: ${parts.join("; ")}.${stampText}`;
 }

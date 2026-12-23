@@ -151,6 +151,103 @@ export interface RadarSection {
   track: RadarTrackPoint[];
 }
 
+export interface KaguyaTrack {
+  id: string;
+  region: string;
+  productId: string;
+  observationStartUtc: string;
+  observationStopUtc: string;
+  lengthKm: number;
+  start: { lat: number; lon: number };
+  end: { lat: number; lon: number };
+  mid: { lat: number; lon: number };
+  textureY0: number;
+  textureY1: number;
+  track: RadarTrackPoint[];
+}
+
+export interface KaguyaLrs {
+  id: "kaguya_lrs";
+  name: string;
+  dataset: string;
+  datasetPage: string;
+  attribution: string;
+  status: string;
+  frequencyMhz: number;
+  instrumentNote: string;
+  rangePixelM: number;
+  epsR: number;
+  epsRNote: string;
+  realDepthFormula: string;
+  apparentDepthMinM: number;
+  apparentDepthMaxM: number;
+  panel: string;
+  texture: string;
+  textureHeightPx: number;
+  interpretationNotes: string[];
+  tracks: KaguyaTrack[];
+}
+
+export interface DsnTargetConfig {
+  code: string;
+  name: string;
+  agency: string;
+}
+
+export interface DsnConfig {
+  endpoint: string;
+  pollIntervalS: number;
+  idleMessage: string;
+  activeMessageTemplate: string;
+  targets: Record<string, DsnTargetConfig>;
+}
+
+export interface ProvenanceChecksumRaw {
+  filename: string;
+  bytes: number;
+  md5: string;
+  mtime_utc?: string;
+}
+
+export interface ProvenanceChecksumShipped {
+  path: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface ProvenanceDataset {
+  id: string;
+  name: string;
+  status: string;
+  agency_and_citation: string;
+  source_urls: string[];
+  retrieved_utc: string | null;
+  retrieved_note?: string;
+  raw_files: ProvenanceChecksumRaw[];
+  raw_note?: string;
+  shipped_files: ProvenanceChecksumShipped[];
+  shipped_note?: string;
+  pipeline_scripts?: string[];
+  coordinate_convention: unknown;
+  processing_steps: unknown[];
+  verification_checks: unknown[];
+  caveats: unknown[];
+}
+
+export interface ProvenanceFile {
+  schema: string;
+  generated_utc: string;
+  generator?: string;
+  purpose?: string;
+  checksum_policy?: Record<string, string>;
+  status_legend?: Record<string, string>;
+  honesty?: string;
+  raw_md5_cross_checks?: Array<Record<string, unknown>>;
+  datasets: ProvenanceDataset[];
+  other_shipped_files?: { note?: string; files: ProvenanceChecksumShipped[] };
+  not_included?: Array<{ name: string; reason: string }>;
+}
+
 export interface LegendStop {
   t: number;
   value: number;

@@ -6,22 +6,29 @@ import {
   dataUrl,
   loadCatalog,
   loadCredits,
+  loadDsnConfig,
   loadEphem,
+  loadKaguyaLrs,
   loadLegend,
+  loadProvenance,
   loadRadar,
   loadTour,
   loadTrace,
   resolveEventId,
 } from "./data";
 import { summarizeDsnXml } from "./dsn";
+import { filterProvenanceCards, renderProvenanceDrawer } from "./provenance";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView } from "./seismogram";
 import type {
   CreditsFile,
+  DsnConfig,
   EventCatalog,
   GravityLegend,
+  KaguyaLrs,
   LayerId,
   MoonEvent,
+  ProvenanceFile,
   RadarSection,
   SpacecraftEphem,
   TourStop,
@@ -37,6 +44,9 @@ const audio = new ReplayAudio();
 let catalog: EventCatalog;
 let ephem: SpacecraftEphem | null = null;
 let radar: RadarSection | null = null;
+let kaguya: KaguyaLrs | null = null;
+let dsnConfig: DsnConfig | null = null;
+let provenance: ProvenanceFile | null = null;
 let legend: GravityLegend | null = null;
 let tour: TourStop[] = [];
 let credits: CreditsFile | null = null;
@@ -51,8 +61,12 @@ let replayT0 = 0;
 let replayDuration = 19.5;
 let replaying = false;
 let radarOn = false;
+let kaguyaOn = false;
+let radarPanelMode: "ce4" | "kaguya" = "ce4";
+let radarPanelOpen = false;
 let tourIndex = 0;
 let tourActive = false;
+let dsnTimer = 0;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -70,6 +84,7 @@ function currentShareUrl(): string {
   if (cut > 0) url.searchParams.set("cutaway", cut.toFixed(2));
   if (!live) url.searchParams.set("t", currentTime.toISOString());
   if (radarOn) url.searchParams.set("radar", "1");
+  if (kaguyaOn) url.searchParams.set("kaguya", "1");
   if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
   return url.toString();
 }
@@ -276,29 +291,86 @@ function applyLayerLegend(layer: LayerId): void {
   setText("legend-source", spec.source);
 }
 
-function renderRadarPanel(section: RadarSection | null, open: boolean): void {
+function renderRadarPanel(): void {
   const panel = $("radar-panel");
-  panel.hidden = !open || !section;
-  if (!section || !open) return;
+  const showCe4 = radarPanelMode === "ce4" && radarOn && radar;
+  const showKaguya = radarPanelMode === "kaguya" && kaguyaOn && kaguya;
+  const open = radarPanelOpen && Boolean(showCe4 || showKaguya);
+  panel.hidden = !open;
+  panel.classList.toggle("kaguya", radarPanelMode === "kaguya");
+  for (const btn of $("radar-switch").querySelectorAll("button")) {
+    btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.radarMode === radarPanelMode);
+  }
+  if (!open) return;
   const img = $("radar-image") as HTMLImageElement;
-  img.src = dataUrl(section.annotated);
-  img.alt = "Chang'e-4 low-frequency radargram";
-  setText(
-    "radar-caption",
-    `${section.name}. Depth axis uses an assumed ${section.velocityMPerNs} m/ns (${section.depthMinM} to ${section.depthMaxM} m). Ground-track spacing along the Roncoroni et al. (2024) rover path is approximate. The globe fence is vertically and laterally exaggerated for visibility: true path length is ${section.pathLengthM.toFixed(0)} m. ${section.caveat}`,
-  );
+  if (showKaguya && kaguya) {
+    setText("radar-kicker", "Historic · Kaguya LRS · 2008");
+    img.src = dataUrl(kaguya.panel);
+    img.alt = "Kaguya LRS radargrams for Mare Crisium and Mare Serenitatis";
+    const lengths = kaguya.tracks.map((t) => `${t.region} ${t.lengthKm.toFixed(0)} km`).join("; ");
+    setText(
+      "radar-caption",
+      `Historic 2008 data. ${kaguya.frequencyMhz} MHz SAR, ~75 m vacuum range resolution, ${kaguya.rangePixelM} m/pixel. Apparent depth is vacuum range (${kaguya.apparentDepthMinM} to ${kaguya.apparentDepthMaxM} m). Real depth assumes εr = ${kaguya.epsR.toFixed(1)} (${kaguya.realDepthFormula}). Vacuum apparent depth vs real depth is labeled on the panel. Tracks: ${lengths}. Curtains stand above the mare floors with labeled vertical exaggeration. ${kaguya.epsRNote}`,
+    );
+    return;
+  }
+  if (showCe4 && radar) {
+    setText("radar-kicker", "Historic · Chang'e-4 LPR");
+    img.src = dataUrl(radar.annotated);
+    img.alt = "Chang'e-4 low-frequency radargram";
+    setText(
+      "radar-caption",
+      `${radar.name}. Depth axis uses an assumed ${radar.velocityMPerNs} m/ns (${radar.depthMinM} to ${radar.depthMaxM} m). Ground-track spacing along the Roncoroni et al. (2024) rover path is approximate. The globe fence is vertically and laterally exaggerated for visibility: true path length is ${radar.pathLengthM.toFixed(0)} m. ${radar.caveat}`,
+    );
+  }
 }
 
 async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
   radarOn = on;
   ($("toggle-radar") as HTMLInputElement).checked = on;
   await scene.setRadar(radar, on);
-  renderRadarPanel(radar, on);
   $("radar-scale-note").hidden = !on;
+  if (on) {
+    radarPanelMode = "ce4";
+    radarPanelOpen = true;
+  } else if (!kaguyaOn) {
+    radarPanelOpen = false;
+  } else {
+    radarPanelMode = "kaguya";
+  }
+  renderRadarPanel();
   if (on && fly && radar) {
     setFollowEarth(false);
     scene.flyToRadar(radar);
   }
+}
+
+async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void> {
+  kaguyaOn = on;
+  ($("toggle-kaguya") as HTMLInputElement).checked = on;
+  await scene.setKaguyaRadar(kaguya, on);
+  $("kaguya-scale-note").hidden = !on;
+  if (on) {
+    radarPanelMode = "kaguya";
+    radarPanelOpen = true;
+  } else if (!radarOn) {
+    radarPanelOpen = false;
+  } else {
+    radarPanelMode = "ce4";
+  }
+  renderRadarPanel();
+  if (on && flyTrackId && kaguya) {
+    const track = kaguya.tracks.find((t) => t.id === flyTrackId) ?? kaguya.tracks[0];
+    if (track) {
+      setFollowEarth(false);
+      scene.flyToKaguya(track);
+    }
+  }
+}
+
+function closeRadarPanel(): void {
+  radarPanelOpen = false;
+  renderRadarPanel();
 }
 
 function renderTour(): void {
@@ -356,6 +428,7 @@ async function applyTourStop(index: number): Promise<void> {
     clearSelectedEvent();
   }
   await setRadarVisible(Boolean(stop.radar_id), Boolean(stop.radar_id));
+  if (!stop.radar_id && kaguyaOn) await setKaguyaVisible(false);
   if (!(stop.radar_id && radar)) {
     scene.flyToLatLon(stop.lat, stop.lon, cameraDistanceForAltitude(stop.camera_alt_km));
   }
@@ -401,6 +474,9 @@ function renderCredits(file: CreditsFile | null): void {
     );
   }
   lines.push("</ul>");
+  lines.push(
+    "<p>Kaguya LRS subsurface curtains for Mare Crisium (2008) and Mare Serenitatis (2008) are available from the Layers overlay. Open Audit &amp; Provenance for checksums and verification checks.</p>",
+  );
   if (file.conventions) {
     lines.push(
       `<p>Longitude: ${escapeHtml(String(file.conventions.longitude ?? ""))}. Frame: ${escapeHtml(String(file.conventions.frame ?? ""))}.</p>`,
@@ -419,14 +495,32 @@ function escapeHtml(value: string): string {
 
 async function checkDsn(): Promise<void> {
   const el = $("dsn-status");
+  const endpoint = dsnConfig?.endpoint ?? "https://eyes.nasa.gov/dsn/data/dsn.xml";
   try {
-    const res = await fetch("https://eyes.nasa.gov/dsn/data/dsn.xml");
+    const res = await fetch(endpoint);
     if (!res.ok) throw new Error("dsn http");
     const text = await res.text();
-    el.textContent = summarizeDsnXml(text);
+    el.textContent = summarizeDsnXml(text, dsnConfig);
   } catch {
-    el.textContent = "DSN: live XML unavailable from this browser; indicator idle.";
+    el.textContent = dsnConfig
+      ? `DSN: live XML unavailable from this browser. ${dsnConfig.idleMessage}`
+      : "DSN: live XML unavailable from this browser; indicator idle.";
   }
+}
+
+function startDsnPolling(): void {
+  void checkDsn();
+  const intervalMs = Math.max(15, dsnConfig?.pollIntervalS ?? 60) * 1000;
+  window.clearInterval(dsnTimer);
+  dsnTimer = window.setInterval(() => void checkDsn(), intervalMs);
+}
+
+function openAuditDrawer(): void {
+  const body = $("audit-body");
+  body.innerHTML = renderProvenanceDrawer(provenance);
+  const search = document.getElementById("audit-search") as HTMLInputElement | null;
+  search?.addEventListener("input", () => filterProvenanceCards(search.value));
+  ($("audit") as HTMLDialogElement).showModal();
 }
 
 function bindUi(): void {
@@ -476,7 +570,22 @@ function bindUi(): void {
     void setRadarVisible((ev.target as HTMLInputElement).checked, false);
   });
   $("btn-fly-radar").addEventListener("click", () => void setRadarVisible(true, true));
-  $("btn-radar-close").addEventListener("click", () => void setRadarVisible(false, false));
+  $("toggle-kaguya").addEventListener("change", (ev) => {
+    void setKaguyaVisible((ev.target as HTMLInputElement).checked);
+  });
+  $("btn-fly-crisium").addEventListener("click", () => void setKaguyaVisible(true, "crisium"));
+  $("btn-fly-serenitatis").addEventListener("click", () => void setKaguyaVisible(true, "serenitatis"));
+  $("radar-switch").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    const mode = btn?.dataset.radarMode;
+    if (mode !== "ce4" && mode !== "kaguya") return;
+    radarPanelMode = mode;
+    radarPanelOpen = true;
+    if (mode === "ce4" && !radarOn) void setRadarVisible(true, false);
+    else if (mode === "kaguya" && !kaguyaOn) void setKaguyaVisible(true);
+    else renderRadarPanel();
+  });
+  $("btn-radar-close").addEventListener("click", () => closeRadarPanel());
   $("btn-mobile-catalog").addEventListener("click", () => {
     const open = !$("panel-right").classList.contains("open");
     setCatalogOpen(open);
@@ -487,6 +596,7 @@ function bindUi(): void {
     setLayersOpen(open);
     if (open) setCatalogOpen(false);
   });
+  $("btn-mobile-audit").addEventListener("click", () => openAuditDrawer());
   $("type-filters").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     if (!btn?.dataset.type) return;
@@ -505,6 +615,8 @@ function bindUi(): void {
     renderCredits(credits);
     ($("credits") as HTMLDialogElement).showModal();
   });
+  $("btn-audit").addEventListener("click", () => openAuditDrawer());
+  $("btn-audit-close").addEventListener("click", () => ($("audit") as HTMLDialogElement).close());
   $("btn-tour-prev").addEventListener("click", () => {
     if (!tourActive) return;
     void applyTourStop(tourIndex - 1);
@@ -585,6 +697,10 @@ async function applyQuery(): Promise<void> {
   }
   if (q.get("play") === "1") void playSelected();
   if (q.get("radar") === "1") await setRadarVisible(true, true);
+  const kaguyaQ = q.get("kaguya");
+  if (kaguyaQ === "1" || kaguyaQ === "crisium" || kaguyaQ === "serenitatis") {
+    await setKaguyaVisible(true, kaguyaQ === "1" ? "crisium" : kaguyaQ);
+  }
   const tourId = q.get("tour");
   if (tourId) {
     const idx = resolveTourIndex(tourId);
@@ -616,6 +732,9 @@ async function boot(): Promise<void> {
   catalog = await loadCatalog();
   ephem = await loadEphem();
   radar = await loadRadar();
+  kaguya = await loadKaguyaLrs();
+  dsnConfig = await loadDsnConfig();
+  provenance = await loadProvenance();
   legend = await loadLegend();
   tour = await loadTour();
   credits = await loadCredits();
@@ -638,7 +757,7 @@ async function boot(): Promise<void> {
   renderTour();
   requestAnimationFrame(frame);
   await applyQuery();
-  void checkDsn();
+  startDsnPolling();
   (window as unknown as { __MOON_READY__?: boolean }).__MOON_READY__ = true;
   (window as unknown as { __MOON__?: unknown }).__MOON__ = {
     craft: () => scene.craftFixes,
@@ -649,6 +768,7 @@ async function boot(): Promise<void> {
     camera: () => scene.camera.position.toArray(),
     followEarth: () => followEarth,
     radarOn: () => radarOn,
+    kaguyaOn: () => kaguyaOn,
     tour: () => (tourActive ? tour[tourIndex]?.id ?? null : null),
   };
 }

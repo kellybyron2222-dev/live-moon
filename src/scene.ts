@@ -13,6 +13,8 @@ import { makeProceduralAlbedo, makeProceduralDisplacement, makeStarfield } from 
 import type {
   CraftEphem,
   DeepNest,
+  KaguyaLrs,
+  KaguyaTrack,
   LayerId,
   LunarState,
   MoonEvent,
@@ -74,6 +76,7 @@ export class MoonScene {
   private interior = new THREE.Group();
   private wave: THREE.Object3D | null = null;
   private radarGroup = new THREE.Group();
+  private kaguyaGroup = new THREE.Group();
   private labelRoot: HTMLElement;
   private labelNodes = new Map<string, HTMLElement>();
   private craftViews: CraftView[] = [];
@@ -93,6 +96,7 @@ export class MoonScene {
     duration: number;
   } | null = null;
   private radarLabelAt: THREE.Vector3 | null = null;
+  private kaguyaLabels: Array<{ id: string; at: THREE.Vector3 }> = [];
   textureNote = "procedural fallback";
   craftFixes: CraftFix[] = [];
 
@@ -114,7 +118,7 @@ export class MoonScene {
     this.controls.target.set(0, 0, 0);
 
     this.scene.add(makeStarfield());
-    this.scene.add(this.stations, this.events, this.nests, this.craftGroup, this.interior, this.radarGroup);
+    this.scene.add(this.stations, this.events, this.nests, this.craftGroup, this.interior, this.radarGroup, this.kaguyaGroup);
 
     const color = makeProceduralAlbedo();
     const disp = makeProceduralDisplacement();
@@ -428,6 +432,122 @@ export class MoonScene {
     this.ensureLabel("radar-ce4", "Chang'e-4 LPR · exaggerated fence", "radar");
   }
 
+  async setKaguyaRadar(section: KaguyaLrs | null, visible: boolean): Promise<void> {
+    this.kaguyaGroup.clear();
+    this.kaguyaLabels = [];
+    for (const id of ["kaguya-crisium", "kaguya-serenitatis"]) {
+      const label = this.labelNodes.get(id);
+      if (label) label.style.display = "none";
+    }
+    if (!section || !visible || section.tracks.length < 1) {
+      this.kaguyaGroup.visible = false;
+      return;
+    }
+    this.kaguyaGroup.visible = true;
+    const loader = new THREE.TextureLoader();
+    const tex = await new Promise<THREE.Texture | null>((resolve) => {
+      loader.load(dataUrl(section.texture), resolve, undefined, () => resolve(null));
+    });
+    if (tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    const fenceHeight = 0.2;
+    const apparentSpanM = Math.max(1, section.apparentDepthMaxM - Math.min(0, section.apparentDepthMinM));
+    const trueHeight = apparentSpanM / (MOON_RADIUS_KM * 1000);
+    const exaggeration = Math.round(fenceHeight / Math.max(trueHeight, 1e-6));
+    for (const track of section.tracks) {
+      this.addKaguyaCurtain(track, tex, section.textureHeightPx, fenceHeight, exaggeration);
+    }
+  }
+
+  private addKaguyaCurtain(
+    track: KaguyaTrack,
+    tex: THREE.Texture | null,
+    textureHeightPx: number,
+    fenceHeight: number,
+    exaggeration: number,
+  ): void {
+    if (track.track.length < 2) return;
+    const step = Math.max(1, Math.floor(track.track.length / 520));
+    const samples = track.track.filter((_, i) => i % step === 0 || i === track.track.length - 1);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const baseR = SCENE_RADIUS * 1.003;
+    const vSurface = 1 - track.textureY0 / textureHeightPx;
+    const vDeep = 1 - track.textureY1 / textureHeightPx;
+    samples.forEach((pt, i) => {
+      const base = latLonToScene(pt.lat, pt.lon, baseR);
+      const top = latLonToScene(pt.lat, pt.lon, baseR + fenceHeight);
+      positions.push(base.x, base.y, base.z, top.x, top.y, top.z);
+      const u = i / (samples.length - 1);
+      uvs.push(u, vSurface, u, vDeep);
+      if (i < samples.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const glow = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffc36a,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    glow.renderOrder = 2;
+    this.kaguyaGroup.add(glow);
+    if (tex) {
+      const radargram = new THREE.Mesh(
+        geo.clone(),
+        new THREE.MeshBasicMaterial({
+          map: tex,
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.94,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      radargram.renderOrder = 3;
+      this.kaguyaGroup.add(radargram);
+    }
+    const footprint = samples.map((pt) => latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.008));
+    this.kaguyaGroup.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(footprint), Math.max(48, footprint.length), 0.006, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xf0c36a }),
+      ),
+    );
+    const rim = samples.map((pt) => latLonToScene(pt.lat, pt.lon, baseR + fenceHeight));
+    this.kaguyaGroup.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), Math.max(48, rim.length), 0.0045, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xffe2a8 }),
+      ),
+    );
+    const mid = samples[Math.floor(samples.length / 2)] ?? samples[0];
+    const labelId = `kaguya-${track.id}`;
+    this.kaguyaLabels.push({
+      id: labelId,
+      at: latLonToScene(mid.lat, mid.lon, baseR + fenceHeight + 0.03),
+    });
+    this.ensureLabel(
+      labelId,
+      `Kaguya LRS · ${track.region} · vertical ×${exaggeration}`,
+      "radar",
+    );
+  }
+
   applyAstronomy(state: LunarState, followEarth: boolean): void {
     const uniforms = moonUniforms(this.material);
     uniforms.uSunDir.value.set(state.sunDirThree.x, state.sunDirThree.y, state.sunDirThree.z);
@@ -457,6 +577,21 @@ export class MoonScene {
       .addScaledVector(bitangent, 0.08)
       .normalize()
       .multiplyScalar(2.72);
+    this.startFly(cameraPos, new THREE.Vector3(0, 0, 0));
+  }
+
+  flyToKaguya(track: KaguyaTrack): void {
+    const site = latLonToScene(track.mid.lat, track.mid.lon, 1).normalize();
+    const helper = Math.abs(site.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(site, helper).normalize();
+    const bitangent = new THREE.Vector3().crossVectors(site, tangent).normalize();
+    const cameraPos = site
+      .clone()
+      .multiplyScalar(0.9)
+      .addScaledVector(tangent, -0.28)
+      .addScaledVector(bitangent, 0.18)
+      .normalize()
+      .multiplyScalar(3.55);
     this.startFly(cameraPos, new THREE.Vector3(0, 0, 0));
   }
 
@@ -690,6 +825,9 @@ export class MoonScene {
     }
     if (this.radarLabelAt) {
       project(this.radarLabelAt, this.labelNodes.get("radar-ce4"), this.radarGroup.visible);
+    }
+    for (const item of this.kaguyaLabels) {
+      project(item.at, this.labelNodes.get(item.id), this.kaguyaGroup.visible);
     }
   }
 }

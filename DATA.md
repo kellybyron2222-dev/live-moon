@@ -65,7 +65,16 @@ Refresh with `python3 pipeline/fetch_ephem.py`.
 
 Ground track points are `[distance_m, lat, lon_0_360, north_m, east_m]`. Depth uses the stated assumption of 0.16 m/ns. Spacing along the Roncoroni et al. (2024) rover path is approximate; the UI shows that caveat.
 
-## Tour and credits
+`radar/kaguya_lrs.json` plus:
 
-- `tour.json` — seven guided stops. `event_id` values match catalog ids. The radar stop uses `radar_id` `ce4_lpr`.
+- `radar/kaguya_lrs_radargram.webp` — stacked 3D curtain texture (Crisium then Serenitatis)
+- `radar/kaguya_lrs_radargram_panel.webp` — annotated panel with distance, apparent depth, and εr = 4.0 real-depth scale
+
+Kaguya tracks are `[lat_deg, lon_east_0_360_deg, dist_km_from_segment_start]`. Displayed segments are the 2008 Mare Crisium (~1,152 km) and Mare Serenitatis (~1,277 km) 5 MHz SAR passes. Apparent depth is vacuum range at 25 m/pixel; real depth = apparent / sqrt(εr) with εr = 4.0 assumed.
+
+## DSN, provenance, tour, and credits
+
+- `dsn_config.json` — CORS-verified NASA DSN Now endpoint, 60 s poll, idle message, and the six lunar target codes `LRO`, `KPLO`, `THB`, `THC`, `CAPS`, `CH2O`.
+- `provenance.json` — machine-verifiable provenance for 11 dataset families, with raw MD5 and shipped SHA-256 checksums.
+- `tour.json` — seven guided stops. `event_id` values match catalog ids. The radar stop uses `radar_id` `ce4_lpr`. Kaguya LRS is linked from Layers and Credits.
 - `credits.json` — datasets, libraries, badges, and the honesty note rendered in the Credits modal.
