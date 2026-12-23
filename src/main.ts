@@ -18,8 +18,9 @@ import {
 } from "./data";
 import { summarizeDsnXml } from "./dsn";
 import { filterProvenanceCards, renderProvenanceDrawer } from "./provenance";
+import { layerLegendRows } from "./geophysics/interior";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
-import { SeismogramView } from "./seismogram";
+import { SeismogramView, type DockMode } from "./seismogram";
 import type {
   CreditsFile,
   DsnConfig,
@@ -41,7 +42,15 @@ const scene = new MoonScene(canvas, labels);
 const seismogram = new SeismogramView(document.querySelector<HTMLCanvasElement>("#seismogram")!);
 const audio = new ReplayAudio();
 
-let catalog: EventCatalog;
+let catalog: EventCatalog = {
+  generated: "",
+  longitudeConvention: "east-positive-0-360",
+  events: [],
+  deepNests: [],
+  stations: [],
+  counts: { events: 0, located: 0, withRecordings: 0, deepClusters: 0 },
+};
+let catalogReady = false;
 let ephem: SpacecraftEphem | null = null;
 let radar: RadarSection | null = null;
 let kaguya: KaguyaLrs | null = null;
@@ -67,6 +76,8 @@ let radarPanelOpen = false;
 let tourIndex = 0;
 let tourActive = false;
 let dsnTimer = 0;
+let dockMode: DockMode = "waveform";
+let raysOn = true;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -114,11 +125,99 @@ function setLayersOpen(open: boolean): void {
   $("btn-mobile-layers").classList.toggle("active", open);
 }
 
+function uniqueStations(event: MoonEvent): string[] {
+  return [...new Set(event.recordings.map((r) => r.station))];
+}
+
+function renderInteriorLegend(): void {
+  const rows = layerLegendRows();
+  const html = rows
+    .map(
+      (row) =>
+        `<div class="row-item"><span class="swatch" style="background:${row.color}"></span><span><strong>${row.name}</strong> · ${row.depth}<br />${row.velocity}</span></div>`,
+    )
+    .join("");
+  $("interior-legend").innerHTML = html;
+  $("interior-hud-rows").innerHTML = html;
+  const cut = Number(($("cutaway") as HTMLInputElement).value);
+  const show = cut > 0.02;
+  $("interior-legend").hidden = !show;
+  $("interior-hud").hidden = !show;
+}
+
+function setDockMode(mode: DockMode): void {
+  dockMode = mode;
+  seismogram.setMode(mode);
+  const canvas = $("seismogram");
+  canvas.classList.toggle("tall", mode !== "waveform");
+  for (const btn of $("dock-modes").querySelectorAll("button")) {
+    btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.dock === mode);
+  }
+  seismogram.resize();
+  if (mode === "spectrogram") void refreshSpectrogram();
+}
+
+async function decodeHistoricAudio(trace: TraceFile): Promise<{ samples: Float32Array; sampleRateHz: number } | null> {
+  const paths = [trace.audioOpus, trace.audioMp3].filter((p): p is string => Boolean(p));
+  for (const path of paths) {
+    try {
+      const res = await fetch(dataUrl(path));
+      if (!res.ok) continue;
+      const buf = await res.arrayBuffer();
+      const ctx = new AudioContext();
+      const decoded = await ctx.decodeAudioData(buf.slice(0));
+      await ctx.close();
+      const ch0 = decoded.getChannelData(0);
+      const samples = new Float32Array(ch0.length);
+      if (decoded.numberOfChannels > 1) {
+        const ch1 = decoded.getChannelData(1);
+        for (let i = 0; i < ch0.length; i++) samples[i] = 0.5 * (ch0[i] + ch1[i]);
+      } else {
+        samples.set(ch0);
+      }
+      return { samples, sampleRateHz: decoded.sampleRate };
+    } catch {
+      /* try the next container */
+    }
+  }
+  return null;
+}
+
+async function refreshSpectrogram(): Promise<void> {
+  const trace = traces[0];
+  if (!trace) {
+    seismogram.setSpectrogramSource(null);
+    return;
+  }
+  const decoded = await decodeHistoricAudio(trace);
+  if (!decoded) {
+    seismogram.setSpectrogramSource({
+      samples: trace.samples,
+      sampleRateHz: Math.max(0.2, (trace.samples.length - 1) / Math.max(1, trace.durationS)),
+      durationS: trace.durationS,
+      eventOffsetS: trace.eventOffsetS,
+      label: `${trace.station} ${trace.channel}`,
+      note: "Audio decode failed; STFT uses the shipped peak-preserving trace and cannot resolve 0.1–10 Hz.",
+    });
+    return;
+  }
+  const lunarRate = decoded.sampleRateHz / (trace.speedup || 200);
+  seismogram.setSpectrogramSource({
+    samples: decoded.samples,
+    sampleRateHz: lunarRate,
+    durationS: decoded.samples.length / lunarRate,
+    eventOffsetS: 0,
+    label: `${trace.station} ${trace.channel}`,
+    note: `STFT of historic Apollo audio · lunar Hz = playback Hz / ${trace.speedup} · Hann/FFT`,
+  });
+}
+
 function visibleEvents(): MoonEvent[] {
   const q = query.trim().toLowerCase();
   return catalog.events.filter((event) => {
     if (filter === "recorded" && event.recordings.length === 0) return false;
-    if (filter !== "all" && filter !== "recorded" && event.type !== filter) return false;
+    if (filter === "multistation" && uniqueStations(event).length < 2) return false;
+    if (filter !== "all" && filter !== "recorded" && filter !== "multistation" && event.type !== filter) return false;
     if (!q) return true;
     return `${event.id} ${event.name} ${event.type} ${event.cluster ?? ""}`.toLowerCase().includes(q);
   });
@@ -141,7 +240,8 @@ function renderCatalog(): void {
     if (selected?.id === event.id) btn.classList.add("active");
     const when = event.time ? event.time.replace("T", " ").replace("Z", " UTC") : "time unknown";
     const where = event.lat == null ? "unlocated" : `${event.lat.toFixed(2)}°, ${event.lon!.toFixed(2)}°E`;
-    btn.innerHTML = `${event.name}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}</span>`;
+    const multi = uniqueStations(event).length >= 2 ? ` · <span class="multi">${uniqueStations(event).length} stations</span>` : "";
+    btn.innerHTML = `${event.name}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}${multi}</span>`;
     btn.addEventListener("click", () => {
       void selectEvent(event, true);
       if (isMobileLayout()) setCatalogOpen(false);
@@ -192,7 +292,10 @@ function clearSelectedEvent(): void {
   replaying = false;
   audio.stop();
   scene.clearWavefront();
+  scene.setSelectedSeismic(null, []);
+  seismogram.setEvent(null);
   seismogram.setTraces([]);
+  seismogram.setSpectrogramSource(null);
   seismogram.setProgress(0);
   setText("player-title", "No event selected");
   setText("player-kicker", "Historic replay");
@@ -215,7 +318,9 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
   }
   traces = [];
   if (event.recordings.length === 0) {
+    seismogram.setEvent(event);
     seismogram.setTraces([]);
+    scene.setSelectedSeismic(event, []);
     setText("trace-label", "No archived waveform for this catalog event");
     setText("audio-label", "No recording");
   } else {
@@ -223,7 +328,12 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
       const trace = await loadTrace(rec.trace);
       if (trace) traces.push(trace);
     }
+    seismogram.setEvent(event);
+    seismogram.setStations(catalog.stations);
     seismogram.setTraces(traces);
+    scene.setSelectedSeismic(event, traces);
+    if (raysOn) scene.setRaysEnabled(true);
+    void refreshSpectrogram();
     setText(
       "trace-label",
       traces.length
@@ -268,6 +378,7 @@ function stopReplay(): void {
   replaying = false;
   audio.stop();
   if (selected) scene.showWavefront(selected, 0);
+  scene.setReplayLunarTime(-1);
   seismogram.setProgress(0);
   setText("audio-label", "Audio idle");
 }
@@ -557,8 +668,25 @@ function bindUi(): void {
     history.replaceState(null, "", currentShareUrl());
   });
   $("cutaway").addEventListener("input", (ev) => {
-    scene.setCutaway(Number((ev.target as HTMLInputElement).value));
+    const amount = Number((ev.target as HTMLInputElement).value);
+    scene.setCutaway(amount);
+    $("interior-legend").hidden = amount <= 0.02 && !selected;
+    renderInteriorLegend();
+    if (amount > 0.02 && selected && raysOn) {
+      ($("toggle-rays") as HTMLInputElement).checked = true;
+      scene.setRaysEnabled(true);
+    }
     history.replaceState(null, "", currentShareUrl());
+  });
+  $("toggle-rays").addEventListener("change", (ev) => {
+    raysOn = (ev.target as HTMLInputElement).checked;
+    scene.setRaysEnabled(raysOn);
+  });
+  $("dock-modes").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    const mode = btn?.dataset.dock as DockMode | undefined;
+    if (mode !== "waveform" && mode !== "spectrogram" && mode !== "moveout") return;
+    setDockMode(mode);
   });
   $("toggle-craft").addEventListener("change", (ev) => {
     scene.setSpacecraftVisible((ev.target as HTMLInputElement).checked);
@@ -682,6 +810,7 @@ async function applyQuery(): Promise<void> {
   if (cut) {
     ($("cutaway") as HTMLInputElement).value = cut;
     scene.setCutaway(Number(cut));
+    renderInteriorLegend();
   }
   const t = q.get("t");
   if (t) {
@@ -695,6 +824,8 @@ async function applyQuery(): Promise<void> {
     const event = catalog.events.find((e) => e.id === resolved);
     if (event) await selectEvent(event, true);
   }
+  const dock = q.get("dock") as DockMode | null;
+  if (dock === "spectrogram" || dock === "moveout" || dock === "waveform") setDockMode(dock);
   if (q.get("play") === "1") void playSelected();
   if (q.get("radar") === "1") await setRadarVisible(true, true);
   const kaguyaQ = q.get("kaguya");
@@ -720,6 +851,9 @@ function frame(now: number): void {
     const p = replayProgress(now);
     seismogram.setProgress(p);
     scene.showWavefront(selected, p);
+    const primary = traces[0];
+    const lunar = primary ? p * primary.durationS - primary.eventOffsetS : 0;
+    scene.setReplayLunarTime(lunar);
     if (p >= 1) replaying = false;
   }
   scene.render();
@@ -729,7 +863,9 @@ function frame(now: number): void {
 async function boot(): Promise<void> {
   bindUi();
   seismogram.resize();
-  catalog = await loadCatalog();
+  renderInteriorLegend();
+  requestAnimationFrame(frame);
+  const catalogPromise = loadCatalog();
   ephem = await loadEphem();
   radar = await loadRadar();
   kaguya = await loadKaguyaLrs();
@@ -738,11 +874,14 @@ async function boot(): Promise<void> {
   legend = await loadLegend();
   tour = await loadTour();
   credits = await loadCredits();
+  scene.setSpacecraft(ephem);
+  await scene.loadTextures();
+  catalog = await catalogPromise;
+  catalogReady = true;
   scene.setStations(catalog.stations);
   scene.setEvents(catalog.events);
   scene.setNests(catalog.deepNests);
-  scene.setSpacecraft(ephem);
-  await scene.loadTextures();
+  seismogram.setStations(catalog.stations);
   if (ephem) {
     const stamp = ephem.generated.replace("T", " ").replace("Z", " UTC");
     setBadge(
@@ -755,7 +894,6 @@ async function boot(): Promise<void> {
   }
   renderCatalog();
   renderTour();
-  requestAnimationFrame(frame);
   await applyQuery();
   startDsnPolling();
   (window as unknown as { __MOON_READY__?: boolean }).__MOON_READY__ = true;
@@ -767,6 +905,11 @@ async function boot(): Promise<void> {
     audio: () => ({ mode: audio.mode, label: audio.label }),
     camera: () => scene.camera.position.toArray(),
     followEarth: () => followEarth,
+    catalogReady: () => catalogReady,
+    dockMode: () => dockMode,
+    rays: () => scene.rayPathCount,
+    cutaway: () => scene.cutawayAmount,
+    controlsTarget: () => scene.controls.target.toArray(),
     radarOn: () => radarOn,
     kaguyaOn: () => kaguyaOn,
     tour: () => (tourActive ? tour[tourIndex]?.id ?? null : null),

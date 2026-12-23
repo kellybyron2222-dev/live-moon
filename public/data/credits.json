@@ -105,6 +105,19 @@
       "url": "https://svs.gsfc.nasa.gov/api/dialamoon/"
     },
     {
+      "id": "lunar_velocity_model",
+      "name": "Published lunar interior velocity model (Weber et al. 2011; Garcia et al. 2011)",
+      "used_for": "Interior cutaway layers and predicted P/S travel times and ray paths",
+      "credit": "Weber, Lin, Garnero, Williams, Lognonné (2011), Science 331, 309–312; Garcia, Gagnepain-Beyneix, Chevrot, Lognonné (2011), PEPI 188, 96–113",
+      "license": "not stated in checked sources",
+      "citations": [
+        "Weber et al. (2011), Science 331, 309–312, doi:10.1126/science.1199375",
+        "Garcia et al. (2011), PEPI 188, 96–113, doi:10.1016/j.pepi.2011.06.015"
+      ],
+      "url": "https://doi.org/10.1126/science.1199375",
+      "status": "Published reference model used for visualization and predicted travel times, not raw seismic picks"
+    },
+    {
       "id": "dsn_now",
       "name": "NASA DSN Now",
       "used_for": "Optional downlink indicator",
