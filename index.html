@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Live Moon Model</title>
+    <meta
+      name="description"
+      content="Interactive 3D Moon with live terminator, Apollo seismic replay, GRAIL layers, and near-live orbiters."
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="moon-canvas"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-kicker">Observatory</span>
+          <h1>Live Moon Model</h1>
+        </div>
+        <div class="badges" id="badges">
+          <span class="badge live" id="badge-live">Live · astronomy-engine</span>
+          <span class="badge near" id="badge-ephem">Near-live · ephemeris</span>
+          <span class="badge hist">Historic · Apollo / GRAIL / radar</span>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="btn-credits">Credits</button>
+          <button type="button" id="btn-share">Copy link</button>
+        </div>
+      </header>
+
+      <aside class="panel left" id="panel-left">
+        <button type="button" class="panel-toggle" data-panel="panel-left">Layers</button>
+        <div class="panel-body">
+          <h2>Guided tour</h2>
+          <div class="tour" id="tour">
+            <div class="player-kicker" id="tour-kicker">Tour</div>
+            <strong id="tour-title">The Moon Tonight</strong>
+            <div class="hint" id="tour-sub"></div>
+            <p class="hint" id="tour-caption"></p>
+            <div class="row">
+              <button type="button" id="btn-tour-prev">Previous</button>
+              <button type="button" id="btn-tour-next">Next stop</button>
+            </div>
+          </div>
+
+          <h2>Time</h2>
+          <div class="row">
+            <button type="button" id="btn-live" class="active">Live now</button>
+            <button type="button" id="btn-event-time">Event time</button>
+          </div>
+          <label class="field">
+            Scrub UTC
+            <input type="datetime-local" id="time-scrub" />
+          </label>
+          <p class="readout" id="clock-readout">—</p>
+
+          <h2>Surface layer</h2>
+          <div class="stack" id="layer-switch">
+            <button type="button" data-layer="optical" class="active">Optical terrain</button>
+            <button type="button" data-layer="bouguer">GRAIL Bouguer</button>
+            <button type="button" data-layer="crust">Crustal thickness</button>
+          </div>
+          <div class="legend" id="legend" hidden>
+            <div class="legend-title" id="legend-title"></div>
+            <img id="legend-image" alt="" hidden />
+            <div class="legend-bar" id="legend-bar"></div>
+            <div class="legend-scale"><span id="legend-min"></span><span id="legend-max"></span></div>
+            <p class="hint" id="legend-source"></p>
+          </div>
+
+          <h2>Cutaway</h2>
+          <label class="field">
+            Slice
+            <input type="range" id="cutaway" min="0" max="1" step="0.01" value="0" />
+          </label>
+          <p class="hint">Opens crust, mantle, and core. Deep moonquake nests sit near 700–1200 km.</p>
+
+          <h2>Overlays</h2>
+          <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
+          <label class="check"><input type="checkbox" id="toggle-radar" /> Chang'e-4 radar section</label>
+          <button type="button" id="btn-fly-radar">Fly to Yutu-2 traverse</button>
+          <p class="hint" id="dsn-status">DSN: checking…</p>
+        </div>
+      </aside>
+
+      <aside class="panel right" id="panel-right">
+        <button type="button" class="panel-toggle" data-panel="panel-right">Catalog</button>
+        <div class="panel-body">
+          <h2>Moon phase</h2>
+          <p class="readout big" id="phase-readout">—</p>
+          <dl class="kv" id="astro-kv"></dl>
+          <p class="note" id="seismo-note">
+            No working seismometer is currently on the Moon. The Apollo network was shut down on 30 September 1977.
+          </p>
+
+          <h2>Event catalog</h2>
+          <p class="hint" id="catalog-count"></p>
+          <label class="field">
+            Search
+            <input type="search" id="catalog-search" placeholder="id, label, cluster" />
+          </label>
+          <div class="filters" id="type-filters">
+            <button type="button" data-type="recorded" class="active">Recorded</button>
+            <button type="button" data-type="all">All</button>
+            <button type="button" data-type="artificial_impact">Impacts</button>
+            <button type="button" data-type="deep_moonquake">Deep</button>
+            <button type="button" data-type="shallow_moonquake">Shallow</button>
+            <button type="button" data-type="meteoroid_impact">Meteoroid</button>
+          </div>
+          <div class="timeline" id="timeline"></div>
+          <ul class="catalog" id="catalog"></ul>
+          <div class="inspect" id="inspect">Click a station, event, or orbiter.</div>
+        </div>
+      </aside>
+
+      <section class="radar-panel" id="radar-panel" hidden>
+        <div class="player-kicker">Historic · Chang'e-4 LPR</div>
+        <img id="radar-image" alt="Chang'e-4 radargram" />
+        <p class="hint" id="radar-caption"></p>
+      </section>
+
+      <section class="player" id="player">
+        <div class="player-head">
+          <div>
+            <div class="player-kicker" id="player-kicker">Historic replay</div>
+            <strong id="player-title">No event selected</strong>
+          </div>
+          <div class="player-actions">
+            <button type="button" id="btn-play">Play</button>
+            <button type="button" id="btn-stop">Stop</button>
+          </div>
+        </div>
+        <canvas id="seismogram"></canvas>
+        <div class="player-meta">
+          <span id="audio-label">Audio idle</span>
+          <span id="trace-label">Trace idle</span>
+        </div>
+      </section>
+    </div>
+
+    <dialog id="credits">
+      <form method="dialog">
+        <h2>Credits and licenses</h2>
+        <div id="credits-body"></div>
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

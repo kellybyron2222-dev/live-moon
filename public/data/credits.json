@@ -1,0 +1,169 @@
+{
+  "schema": "live-moon/credits/v1",
+  "note": "Licenses and credits are taken from sources.md, master-plan.md, inventory.md and the dataset labels/metadata saved on the box. 'license: not stated' means no license text was found in the checked source.",
+  "conventions": {
+    "longitude": "east-positive, 0–360°",
+    "frame": "Moon body-fixed, mean Earth/polar axis (DE421)",
+    "moon_radius_km": 1737.4
+  },
+  "badges": {
+    "Live": "Computed in the browser for the current time (astronomy-engine)",
+    "Near-live": "Pre-baked JPL Horizons ephemeris with a generation timestamp; tracking-fitted plus predicted",
+    "Historic": "Archived Apollo, GRAIL or radar data"
+  },
+  "datasets": [
+    {
+      "id": "cgi_moon_kit",
+      "name": "NASA SVS CGI Moon Kit: LROC color mosaic and LOLA elevation (displacement)",
+      "used_for": "Globe color texture and terrain displacement",
+      "credit": "NASA's Scientific Visualization Studio (visualizer Ernie Wright); imagery LROC, elevation LOLA/LRO",
+      "license": "not stated on the SVS page; credit requested: \"NASA's Scientific Visualization Studio\"",
+      "url": "https://svs.gsfc.nasa.gov/4720/"
+    },
+    {
+      "id": "apollo_pse",
+      "name": "Apollo Passive Seismic Experiment waveforms, network XA, stations S11/S12/S14/S15/S16",
+      "used_for": "Historic seismograms and sonified audio",
+      "credit": "Apollo PSE via EarthScope FDSN web services (network XA is shared with Earth stations; always filter by station)",
+      "license": "Public",
+      "doi": "10.7914/SN/XA_1969",
+      "url": "https://service.earthscope.org/fdsnws/dataselect/1/query"
+    },
+    {
+      "id": "moonquake_catalog",
+      "name": "Apollo Seismic Event Catalog (PDART): Weber edited Nakamura catalog (levent.1008weber), Nakamura 1983 artificial-impact locations, Nakamura 2005 deep-moonquake locations, Nakamura 1979 shallow-moonquake locations",
+      "used_for": "Event list, impact and moonquake locations, deep-cluster depths",
+      "credit": "Renee C. Weber (NASA MSFC, PDART); original catalog Yosio Nakamura (University of Texas at Austin); NASA PDS Geosciences Node",
+      "license": "Public (PDS)",
+      "citations": [
+        "Nakamura, Y. (1983), JGR 88, B1, 677–686, doi:10.1029/JB088iB01p00677",
+        "Nakamura, Y. (2005), JGR 110, E01001, doi:10.1029/2004JE002332",
+        "Bulow, R.C., Johnson, C.L., Shearer, P.M. (2005), JGR 110, E10003, doi:10.1029/2005JE002414"
+      ],
+      "url": "https://pds-geosciences.wustl.edu/lunar/urn-nasa-pds-apollo_seismic_event_catalog/data/"
+    },
+    {
+      "id": "grail_bouguer",
+      "name": "GRAIL Bouguer disturbance map gggrx_0900c_boug_l600 (GRGM900C, truncated to degree 600, 8 ppd, mGal)",
+      "used_for": "Gravity layer",
+      "credit": "NASA GRAIL mission, GSFC Level-2 team; NASA PDS Geosciences Node",
+      "license": "Public (PDS)",
+      "citations": [
+        "Lemoine et al. (2014), GRGM900C, GRL, doi:10.1002/2014GL060027"
+      ],
+      "url": "https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/"
+    },
+    {
+      "id": "grail_crust",
+      "name": "GRAIL Crustal Thickness Archive (Wieczorek et al. 2013), Models 1–4",
+      "used_for": "Crustal thickness layer and cutaway",
+      "credit": "Mark A. Wieczorek (Observatoire de la Côte d'Azur / IPGP)",
+      "license": "BSD-3-Clause",
+      "doi": "10.5281/zenodo.997347",
+      "citations": [
+        "Wieczorek et al. (2013), The crust of the Moon as seen by GRAIL, Science 339, 671–675, doi:10.1126/science.1231530"
+      ],
+      "url": "https://zenodo.org/records/997347"
+    },
+    {
+      "id": "ce4_lpr",
+      "name": "Chang'e-4 lunar penetrating radar low frequency data (CE4_LF_62.mat)",
+      "used_for": "GPR radargram cross-section in Von Kármán crater, shipped in public/data/radar/",
+      "credit": "LPR data: CNSA / CLEP; dataset compiled by Huaqing Cao (Zenodo, CC-BY-4.0). Yutu-2 ground track: Roncoroni et al. 2024, Scientific Data 11:118. Landing-site coordinates: LROC.",
+      "license": "CC-BY-4.0",
+      "doi": "10.5281/zenodo.14590856",
+      "url": "https://zenodo.org/records/14590856",
+      "citations": [
+        "Roncoroni et al. (2024), A framework for the analysis of Chang'e-4 LPR data, Scientific Data 11, 118",
+        "Cao et al. (2025), Multi-Phase Evolution and Composition Variations of Volcanic Activities on the Lunar Farside Revealed by Chang'e-4 Lunar Penetrating Radar, JGR Planets, doi:10.1029/2024JE008740"
+      ],
+      "status": "Verified Zenodo product CE4_LF_62.mat (md5 f8e4f32ab1f1176862a26bcd4de757f7), processed with the Roncoroni et al. (2024) Yutu-2 path and shipped as public/data/radar/ce4_lpr.json, ce4_lpr_radargram.webp, and ce4_lpr_radargram_panel.webp"
+    },
+    {
+      "id": "kaguya_lrs",
+      "name": "Kaguya Lunar Radar Sounder (LRS)",
+      "used_for": "Optional radar subsurface cross-sections",
+      "credit": "JAXA / SELENE (Kaguya), DARTS",
+      "license": "not stated in checked sources",
+      "url": "https://darts.isas.jaxa.jp/missions/pds/pds_kaguya_en.html",
+      "status": "Listing verified; processing effort not assessed"
+    },
+    {
+      "id": "horizons",
+      "name": "JPL Horizons ephemerides: LRO (−85), Chandrayaan-2 orbiter (−152), Danuri (−155), ARTEMIS P1/P2 (−192/−193); Moon (301) for astronomy cross-checks",
+      "used_for": "Near-live spacecraft tracks; reference for phase/libration checks",
+      "credit": "NASA/JPL Solar System Dynamics, Horizons system",
+      "license": "not stated in checked sources",
+      "url": "https://ssd.jpl.nasa.gov/api/horizons.api"
+    },
+    {
+      "id": "dial_a_moon",
+      "name": "NASA SVS Dial-a-Moon",
+      "used_for": "Reference for phase/libration checks only (not loaded by the app)",
+      "credit": "NASA's Scientific Visualization Studio",
+      "license": "not stated in checked sources",
+      "url": "https://svs.gsfc.nasa.gov/api/dialamoon/"
+    },
+    {
+      "id": "dsn_now",
+      "name": "NASA DSN Now",
+      "used_for": "Optional downlink indicator",
+      "credit": "NASA/JPL",
+      "license": "not stated in checked sources",
+      "url": "https://eyes.nasa.gov/dsn/data/dsn.xml",
+      "status": "Optional; often no lunar spacecraft is being tracked"
+    }
+  ],
+  "libraries": [
+    {
+      "name": "Three.js",
+      "used_for": "3D rendering",
+      "license": "MIT",
+      "url": "https://github.com/mrdoob/three.js"
+    },
+    {
+      "name": "astronomy-engine",
+      "version": "2.1.19",
+      "used_for": "Live phase, terminator, libration, sub-Earth point",
+      "license": "MIT",
+      "url": "https://github.com/cosinekitty/astronomy"
+    },
+    {
+      "name": "Vite",
+      "used_for": "Build tool",
+      "license": "not stated in checked sources",
+      "url": "https://vite.dev/"
+    },
+    {
+      "name": "ObsPy",
+      "version": "1.5.2",
+      "used_for": "Offline seismic preprocessing (not shipped to the browser)",
+      "license": "LGPLv3",
+      "url": "https://github.com/obspy/obspy"
+    },
+    {
+      "name": "NumPy / SciPy",
+      "used_for": "Offline data conversion (not shipped to the browser)",
+      "license": "BSD-3-Clause (NumPy metadata lists BSD-3-Clause AND others)",
+      "url": "https://numpy.org/"
+    },
+    {
+      "name": "cgrima/lrs",
+      "used_for": "Optional Kaguya LRS processing tools",
+      "license": "MIT",
+      "url": "https://github.com/cgrima/lrs"
+    }
+  ],
+  "template": {
+    "name": "SpaceX- Starship Component Viewer (kellybyron2222-dev)",
+    "used_for": "Three.js + Vite + GitHub Pages template",
+    "url": "https://github.com/kellybyron2222-dev/SpaceX-"
+  },
+  "not_included": [
+    {
+      "name": "Chandrayaan-3 ILSA",
+      "reason": "Zenodo 14600270 is restricted access; ISRO PRADAN returned HTTP 403"
+    }
+  ],
+  "honesty": "No seismometer is operating on the Moon (Apollo PSE shut down Sept 30, 1977). Only the astronomy is computed live; spacecraft positions are pre-baked ephemerides; all geophysics is historic."
+}
