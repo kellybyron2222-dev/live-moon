@@ -1,0 +1,432 @@
+{
+  "schema": "live-moon/gravity/v1",
+  "uv_mapping": {
+    "projection": "equirectangular (simple cylindrical), planetocentric latitude, east-positive longitude",
+    "layout": "0-degree-centered (NASA SVS CGI Moon Kit layout): left edge = 180 deg meridian, centre = 0 deg",
+    "width": 2048,
+    "height": 1024,
+    "u_of_lon_signed": "u = (lon_signed + 180) / 360, lon_signed in [-180, +180)",
+    "u_of_lon_0_360": "u = (((lon_0_360 + 180) % 360)) / 360",
+    "lon_signed_of_u": "lon_signed = u * 360 - 180",
+    "lon_0_360_of_u": "lon_0_360 = (u * 360 + 180) % 360",
+    "u_samples": {
+      "u=0.0 (left edge)": {
+        "lon_signed": -180.0,
+        "lon_0_360": 180.0
+      },
+      "u=0.5 (centre)": {
+        "lon_signed": 0.0,
+        "lon_0_360": 0.0
+      },
+      "u=1.0 (right edge)": {
+        "lon_signed": 180.0,
+        "lon_0_360": 180.0
+      }
+    },
+    "pixel_centre_rule": "column x (0-based) centre is at u = (x + 0.5) / width; row y centre at lat = 90 - (y + 0.5) / height * 180",
+    "v": "top image row = north pole (+90), bottom row = south pole (-90). Keep three.js Texture.flipY = true (default) so the top row maps to SphereGeometry's north pole.",
+    "threejs_placement": {
+      "axes": "+X = (lat 0, lon 0), +Y = north pole, east longitudes toward -Z",
+      "x": "cos(lat) * cos(lon_signed)",
+      "y": "sin(lat)",
+      "z": "-cos(lat) * sin(lon_signed)",
+      "lon_signed_from_0_360": "lon_signed = ((lon_0_360 + 180) % 360) - 180",
+      "note": "Applies to a default three.js SphereGeometry (phiStart = 0) with no extra mesh rotation."
+    },
+    "events_json_note": "public/data/events.json stores lon as east-positive 0..360; convert with the formulas above before computing u."
+  },
+  "layers": {
+    "grail_bouguer_l600": {
+      "file": "grail_bouguer_l600.webp",
+      "legend": "grail_bouguer_l600_legend.png",
+      "quantity": "Bouguer gravity disturbance",
+      "units": "mGal",
+      "colorbar": {
+        "min": -750.0,
+        "max": 750.0,
+        "scale": "linear, symmetric about 0",
+        "palette": "RdBu_r-like diverging (blue = negative, white = 0, red = positive)",
+        "stops": [
+          {
+            "t": 0.0,
+            "value": -750.0,
+            "rgb": [
+              5,
+              48,
+              97
+            ],
+            "hex": "#053061"
+          },
+          {
+            "t": 0.125,
+            "value": -562.5,
+            "rgb": [
+              33,
+              102,
+              172
+            ],
+            "hex": "#2166ac"
+          },
+          {
+            "t": 0.25,
+            "value": -375.0,
+            "rgb": [
+              67,
+              147,
+              195
+            ],
+            "hex": "#4393c3"
+          },
+          {
+            "t": 0.375,
+            "value": -187.5,
+            "rgb": [
+              147,
+              197,
+              222
+            ],
+            "hex": "#93c5de"
+          },
+          {
+            "t": 0.5,
+            "value": 0.0,
+            "rgb": [
+              246,
+              245,
+              245
+            ],
+            "hex": "#f6f5f5"
+          },
+          {
+            "t": 0.625,
+            "value": 187.5,
+            "rgb": [
+              244,
+              165,
+              131
+            ],
+            "hex": "#f4a583"
+          },
+          {
+            "t": 0.75,
+            "value": 375.0,
+            "rgb": [
+              214,
+              96,
+              77
+            ],
+            "hex": "#d6604d"
+          },
+          {
+            "t": 0.875,
+            "value": 562.5,
+            "rgb": [
+              178,
+              24,
+              43
+            ],
+            "hex": "#b2182b"
+          },
+          {
+            "t": 1.0,
+            "value": 750.0,
+            "rgb": [
+              103,
+              0,
+              31
+            ],
+            "hex": "#67001f"
+          }
+        ],
+        "clipped_note": "symmetric +/-750 mGal stretch covers the data range, so nothing is clipped"
+      },
+      "data_range_mGal": [
+        -716.8,
+        740.2
+      ],
+      "source": {
+        "product": "GGGRX_0900C_BOUG_L600 (PDS GRAIL LGRS RDR, rsdmap)",
+        "url": "https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/gggrx_0900c_boug_l600.img",
+        "description": "GRGM900C Bouguer disturbance truncated to degree 600, 8 px/deg, 1441x2880, PC_REAL (LE float32), mGal, crustal density 2500 kg/m^3, reference sphere 1738.0 km (label)",
+        "grid_layout_in_source": "source columns run 0..360 E (centre longitude 180); resampled onto the 0-centred output grid",
+        "md5": "26e9bb21ccef60c20d8353210716496a",
+        "credit": "NASA GRAIL / NASA GSFC (Lemoine et al. 2014, GRGM900C), PDS Geosciences Node"
+      },
+      "spot_checks": [
+        {
+          "feature": "Mare Imbrium mascon",
+          "lat": 35.0,
+          "lon_signed": -17.0,
+          "u": 0.45278,
+          "bouguer_mGal": 619.6,
+          "expectation": "high > +300 mGal",
+          "pass": true
+        },
+        {
+          "feature": "Mare Serenitatis mascon",
+          "lat": 26.0,
+          "lon_signed": 19.0,
+          "u": 0.55278,
+          "bouguer_mGal": 693.8,
+          "expectation": "high > +300 mGal",
+          "pass": true
+        },
+        {
+          "feature": "Mare Crisium mascon",
+          "lat": 17.0,
+          "lon_signed": 59.0,
+          "u": 0.66389,
+          "bouguer_mGal": 718.8,
+          "expectation": "high > +300 mGal",
+          "pass": true
+        },
+        {
+          "feature": "Orientale mascon",
+          "lat": -19.0,
+          "lon_signed": -95.0,
+          "u": 0.23611,
+          "bouguer_mGal": 436.4,
+          "expectation": "high > +200 mGal",
+          "pass": true
+        },
+        {
+          "feature": "Farside highlands",
+          "lat": 0.0,
+          "lon_signed": 150.0,
+          "u": 0.91667,
+          "bouguer_mGal": -141.7,
+          "expectation": "low < 0 mGal",
+          "pass": true
+        },
+        {
+          "feature": "South Pole-Aitken",
+          "lat": -53.0,
+          "lon_signed": -169.0,
+          "u": 0.03056,
+          "bouguer_mGal": 380.3,
+          "expectation": "high > 0 mGal",
+          "pass": true
+        }
+      ],
+      "nearside_area_weighted_mean_mGal": 123.1,
+      "farside_area_weighted_mean_mGal": -123.1
+    },
+    "grail_crust_thickness_m1": {
+      "file": "grail_crust_thickness_m1.webp",
+      "data_file": "grail_crust_thickness_m1_u8.png",
+      "data_decode": "thickness_km = 0.0 + idx / 255 * 70.0 (idx = red channel, 0..255); quantisation step 0.275 km",
+      "legend": "grail_crust_thickness_m1_legend.png",
+      "quantity": "Total crustal thickness",
+      "units": "km",
+      "colorbar": {
+        "min": 0.0,
+        "max": 70.0,
+        "scale": "linear",
+        "palette": "viridis",
+        "stops": [
+          {
+            "t": 0.0,
+            "value": 0.0,
+            "rgb": [
+              68,
+              1,
+              84
+            ],
+            "hex": "#440154"
+          },
+          {
+            "t": 0.125,
+            "value": 8.75,
+            "rgb": [
+              70,
+              42,
+              120
+            ],
+            "hex": "#462a78"
+          },
+          {
+            "t": 0.25,
+            "value": 17.5,
+            "rgb": [
+              58,
+              81,
+              139
+            ],
+            "hex": "#3a518b"
+          },
+          {
+            "t": 0.375,
+            "value": 26.25,
+            "rgb": [
+              44,
+              112,
+              141
+            ],
+            "hex": "#2c708d"
+          },
+          {
+            "t": 0.5,
+            "value": 35.0,
+            "rgb": [
+              33,
+              144,
+              140
+            ],
+            "hex": "#21908c"
+          },
+          {
+            "t": 0.625,
+            "value": 43.75,
+            "rgb": [
+              38,
+              171,
+              129
+            ],
+            "hex": "#26ab81"
+          },
+          {
+            "t": 0.75,
+            "value": 52.5,
+            "rgb": [
+              91,
+              199,
+              99
+            ],
+            "hex": "#5bc763"
+          },
+          {
+            "t": 0.875,
+            "value": 61.25,
+            "rgb": [
+              166,
+              219,
+              52
+            ],
+            "hex": "#a6db34"
+          },
+          {
+            "t": 1.0,
+            "value": 70.0,
+            "rgb": [
+              253,
+              231,
+              37
+            ],
+            "hex": "#fde725"
+          }
+        ],
+        "clipped_note": "values above 70 km are clipped (model max printed in data_range_km)"
+      },
+      "data_range_km": [
+        0.64,
+        66.71
+      ],
+      "model": "Wieczorek et al. Model 1: average thickness 34 km, min 0.6 km, Apollo 12/14 thickness 29.9 km, porosity 12%, mantle density 3220 kg/m^3, filter lambda 80",
+      "source": {
+        "name": "GRAIL Crustal Thickness Archive (Wieczorek), Zenodo DOI 10.5281/zenodo.997347, BSD-3-Clause",
+        "file": "Data/Model1_thick.dat (ASCII grid 721 x 1441, 0.25 deg, (90N,0E) .. (90S,360E))",
+        "grid_layout_in_source": "source columns run 0..360 E; resampled onto the 0-centred output grid",
+        "md5_zip": "88467d4cf4960ab7416e36a79d4f2da7",
+        "citation": "Wieczorek et al. 2013, The crust of the Moon as seen by GRAIL, Science 339, 671-675"
+      },
+      "spot_checks": [
+        {
+          "feature": "Mare Crisium centre",
+          "lat": 17.0,
+          "lon_signed": 59.0,
+          "crust_km": 3.59,
+          "expectation": "thin < 15 km",
+          "pass": true
+        },
+        {
+          "feature": "Mare Imbrium",
+          "lat": 35.0,
+          "lon_signed": -17.0,
+          "crust_km": 10.26,
+          "expectation": "thin < 25 km",
+          "pass": true
+        },
+        {
+          "feature": "Farside highlands (median -10..20 lat, 140..170 lon)",
+          "lat": 5.0,
+          "lon_signed": 155.0,
+          "crust_km": 39.81,
+          "expectation": "thick > 35 km",
+          "pass": true
+        },
+        {
+          "feature": "Apollo 12/14 area",
+          "lat": -3.3,
+          "lon_signed": -20.0,
+          "crust_km": 29.6,
+          "expectation": "near 30 km (models anchored to ~30-34 km there)",
+          "pass": true
+        }
+      ],
+      "area_weighted_mean_km": {
+        "global": 34.0,
+        "nearside": 30.02,
+        "farside": 37.98
+      }
+    }
+  },
+  "registration_vs_lola_elevation": {
+    "crust": {
+      "corr_with_elevation": 0.8276,
+      "corr_rolled_180deg": -0.2618,
+      "corr_mirrored": 0.474
+    },
+    "bouguer": {
+      "corr_with_elevation": -0.7941,
+      "corr_rolled_180deg": 0.3538,
+      "corr_mirrored": -0.5099
+    }
+  },
+  "files": {
+    "grail_bouguer_l600.webp": {
+      "bytes": 111232,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "RGB",
+      "format": "WEBP"
+    },
+    "grail_bouguer_l600_legend.png": {
+      "bytes": 4269,
+      "size": [
+        520,
+        70
+      ],
+      "mode": "RGB",
+      "format": "PNG"
+    },
+    "grail_crust_thickness_m1.webp": {
+      "bytes": 89148,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "RGB",
+      "format": "WEBP"
+    },
+    "grail_crust_thickness_m1_legend.png": {
+      "bytes": 4716,
+      "size": [
+        520,
+        70
+      ],
+      "mode": "RGB",
+      "format": "PNG"
+    },
+    "grail_crust_thickness_m1_u8.png": {
+      "bytes": 441353,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "L",
+      "format": "PNG"
+    }
+  }
+}

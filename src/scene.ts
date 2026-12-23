@@ -1,0 +1,641 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { dataUrl } from "./data";
+import {
+  latLonToScene,
+  moonFixedKmToScene,
+  MOON_RADIUS_KM,
+  SCENE_RADIUS,
+  sceneToLatLon,
+} from "./coords";
+import { createMoonMaterial, moonUniforms } from "./moonMaterial";
+import { makeProceduralAlbedo, makeProceduralDisplacement, makeStarfield } from "./procedural";
+import type {
+  CraftEphem,
+  DeepNest,
+  LayerId,
+  LunarState,
+  MoonEvent,
+  RadarSection,
+  SpacecraftEphem,
+  Station,
+} from "./types";
+
+export interface ScenePick {
+  kind: "station" | "event" | "craft" | "surface";
+  id: string;
+  label: string;
+  detail: string;
+}
+
+export interface CraftFix {
+  key: string;
+  name: string;
+  altKm: number;
+  lat: number;
+  lon: number;
+}
+
+interface CraftView {
+  data: CraftEphem;
+  line: THREE.Line;
+  marker: THREE.Mesh;
+  windowS: number;
+}
+
+interface EventBatch {
+  mesh: THREE.InstancedMesh;
+  ids: string[];
+}
+
+const TYPE_COLOR: Record<string, number> = {
+  artificial_impact: 0xf0c36a,
+  deep_moonquake: 0xe08ad6,
+  deep_moonquake_unclassified: 0xc9b7ff,
+  shallow_moonquake: 0xff8d6a,
+  meteoroid_impact: 0x9ecbff,
+};
+
+export function cameraDistanceForAltitude(altKm: number): number {
+  return THREE.MathUtils.clamp((MOON_RADIUS_KM + altKm) / MOON_RADIUS_KM, 1.12, 14);
+}
+
+export class MoonScene {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly scene = new THREE.Scene();
+  readonly controls: OrbitControls;
+  readonly moon: THREE.Mesh;
+  private material: THREE.ShaderMaterial;
+  private stations = new THREE.Group();
+  private events = new THREE.Group();
+  private nests = new THREE.Group();
+  private craftGroup = new THREE.Group();
+  private interior = new THREE.Group();
+  private wave: THREE.Object3D | null = null;
+  private radarGroup = new THREE.Group();
+  private labelRoot: HTMLElement;
+  private labelNodes = new Map<string, HTMLElement>();
+  private craftViews: CraftView[] = [];
+  private eventBatches: EventBatch[] = [];
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2();
+  private catalogStations: Station[] = [];
+  private catalogEvents: MoonEvent[] = [];
+  private clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+  private cutaway = 0;
+  private fly: { from: THREE.Vector3; to: THREE.Vector3; target: THREE.Vector3; t: number } | null = null;
+  textureNote = "procedural fallback";
+  craftFixes: CraftFix[] = [];
+
+  constructor(canvas: HTMLCanvasElement, labelRoot: HTMLElement) {
+    this.labelRoot = labelRoot;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setClearColor(0x03050a, 1);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.localClippingEnabled = true;
+
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
+    this.camera.position.set(0, 0.35, 3.15);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 1.12;
+    this.controls.maxDistance = 16;
+    this.controls.target.set(0, 0, 0);
+
+    this.scene.add(makeStarfield());
+    this.scene.add(this.stations, this.events, this.nests, this.craftGroup, this.interior, this.radarGroup);
+
+    const color = makeProceduralAlbedo();
+    const disp = makeProceduralDisplacement();
+    const overlay = makeProceduralAlbedo(4, 2);
+    this.material = createMoonMaterial(color, disp, overlay);
+    const geo = new THREE.SphereGeometry(SCENE_RADIUS, 192, 128);
+    this.moon = new THREE.Mesh(geo, this.material);
+    this.scene.add(this.moon);
+
+    this.buildInterior();
+    this.resize();
+  }
+
+  async loadTextures(): Promise<void> {
+    const loader = new THREE.TextureLoader();
+    const load = (path: string) =>
+      new Promise<THREE.Texture | null>((resolve) => {
+        loader.load(
+          dataUrl(path),
+          (tex) => resolve(tex),
+          undefined,
+          () => resolve(null),
+        );
+      });
+
+    const color = await load("textures/lroc_color_2k.webp");
+    const disp = await load("textures/ldem_4_rg8.webp");
+    const uniforms = moonUniforms(this.material);
+    if (color) {
+      color.colorSpace = THREE.SRGBColorSpace;
+      color.anisotropy = 8;
+      uniforms.uColor.value = color;
+      this.textureNote = "LROC color";
+    }
+    if (disp) {
+      disp.colorSpace = THREE.NoColorSpace;
+      disp.minFilter = THREE.LinearFilter;
+      disp.magFilter = THREE.LinearFilter;
+      disp.generateMipmaps = false;
+      uniforms.uDisp.value = disp;
+      uniforms.uDispRg8.value = 1;
+      this.textureNote = color ? "LROC color + LOLA RG8 relief ×6" : "LOLA RG8 relief ×6";
+    }
+  }
+
+  setStations(stations: Station[]): void {
+    this.catalogStations = stations;
+    this.stations.clear();
+    for (const station of stations) {
+      const pos = latLonToScene(station.lat, station.lon, SCENE_RADIUS * 1.012);
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.012, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0x7ddec8 }),
+      );
+      marker.position.copy(pos);
+      marker.userData = { kind: "station", id: station.id };
+      this.stations.add(marker);
+      this.ensureLabel(`station-${station.id}`, station.id, "station");
+    }
+  }
+
+  setEvents(events: MoonEvent[]): void {
+    this.catalogEvents = events;
+    this.events.clear();
+    this.eventBatches = [];
+    const located = events.filter((e) => e.lat != null && e.lon != null);
+    const surface = located.filter((e) => (e.depthKm ?? 0) < 50);
+    const deep = located.filter((e) => (e.depthKm ?? 0) >= 50);
+    this.addEventBatch(surface, false);
+    this.addEventBatch(deep, true);
+  }
+
+  private addEventBatch(events: MoonEvent[], deep: boolean): void {
+    if (!events.length) return;
+    const geo = new THREE.SphereGeometry(deep ? 0.008 : 0.006, 8, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const mesh = new THREE.InstancedMesh(geo, mat, events.length);
+    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const ids: string[] = [];
+    events.forEach((event, i) => {
+      const depth = event.depthKm ?? 0;
+      const radius = SCENE_RADIUS * (1 - depth / MOON_RADIUS_KM);
+      const pos = latLonToScene(event.lat!, event.lon!, Math.max(0.28, radius) * (deep ? 1 : 1.012));
+      dummy.position.copy(pos);
+      const scale = event.recordings.length ? 1.8 : 1;
+      dummy.scale.setScalar(scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      color.setHex(TYPE_COLOR[event.type] ?? 0x9ecbff);
+      mesh.setColorAt(i, color);
+      ids.push(event.id);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.userData = { kind: "event-batch", deep };
+    mesh.visible = !deep || this.cutaway > 0.05;
+    this.events.add(mesh);
+    this.eventBatches.push({ mesh, ids });
+  }
+
+  setNests(nests: DeepNest[]): void {
+    this.nests.clear();
+    for (const nest of nests) {
+      const radius = SCENE_RADIUS * (1 - nest.depthKm / MOON_RADIUS_KM);
+      const pos = latLonToScene(nest.lat, nest.lon, Math.max(0.2, radius));
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.012, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xd67ad6 }),
+      );
+      marker.position.copy(pos);
+      marker.userData = { kind: "nest", id: nest.id };
+      this.nests.add(marker);
+    }
+    this.nests.visible = this.cutaway > 0.05;
+  }
+
+  async setLayer(layer: LayerId): Promise<void> {
+    const uniforms = moonUniforms(this.material);
+    if (layer === "optical") {
+      uniforms.uOverlayMix.value = 0;
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    const path =
+      layer === "bouguer" ? "gravity/grail_bouguer_l600.webp" : "gravity/grail_crust_thickness_m1.webp";
+    const tex = await new Promise<THREE.Texture | null>((resolve) => {
+      loader.load(dataUrl(path), resolve, undefined, () => resolve(null));
+    });
+    if (tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      uniforms.uOverlay.value = tex;
+      uniforms.uOverlayMix.value = 0.9;
+    }
+  }
+
+  setCutaway(amount: number): void {
+    this.cutaway = THREE.MathUtils.clamp(amount, 0, 1);
+    this.syncClipPlane();
+    this.nests.visible = this.cutaway > 0.05;
+    for (const batch of this.eventBatches) {
+      if (batch.mesh.userData.deep) batch.mesh.visible = this.cutaway > 0.05;
+    }
+  }
+
+  private syncClipPlane(): void {
+    const uniforms = moonUniforms(this.material);
+    uniforms.uClipOn.value = this.cutaway > 0.01 ? 1 : 0;
+    const camDir = this.camera.position.clone().normalize();
+    const threshold = THREE.MathUtils.lerp(1.2, 0.18, this.cutaway);
+    this.clipPlane.normal.copy(camDir);
+    this.clipPlane.constant = threshold;
+    uniforms.uClipNormal.value.copy(camDir);
+    uniforms.uClipConst.value = threshold;
+    this.interior.visible = this.cutaway > 0.02;
+  }
+
+  setSpacecraft(ephem: SpacecraftEphem | null): void {
+    this.craftGroup.clear();
+    this.craftViews = [];
+    if (!ephem) return;
+    for (const craft of ephem.craft) {
+      const geo = new THREE.BufferGeometry();
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineBasicMaterial({ color: craft.color, transparent: true, opacity: 0.9 }),
+      );
+      line.frustumCulled = false;
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(craft.key.startsWith("artemis") ? 0.03 : 0.022, 12, 12),
+        new THREE.MeshBasicMaterial({ color: craft.color }),
+      );
+      marker.userData = { kind: "craft", id: craft.key };
+      this.craftGroup.add(line, marker);
+      this.craftViews.push({
+        data: craft,
+        line,
+        marker,
+        windowS: craft.key.startsWith("artemis") ? 8 * 3600 : 90 * 60,
+      });
+      this.ensureLabel(`craft-${craft.key}`, craft.name, "craft");
+    }
+  }
+
+  setSpacecraftVisible(visible: boolean): void {
+    this.craftGroup.visible = visible;
+  }
+
+  updateSpacecraft(date: Date): void {
+    const unix = date.getTime() / 1000;
+    const fixes: CraftFix[] = [];
+    for (const view of this.craftViews) {
+      const sample = interpolateCraft(view.data, unix);
+      if (!sample) {
+        view.marker.visible = false;
+        continue;
+      }
+      view.marker.visible = true;
+      const pos = moonFixedKmToScene(sample.x, sample.y, sample.z);
+      view.marker.position.copy(pos);
+      const ll = sceneToLatLon(pos);
+      const r = Math.hypot(sample.x, sample.y, sample.z);
+      fixes.push({
+        key: view.data.key,
+        name: view.data.name,
+        altKm: r - MOON_RADIUS_KM,
+        lat: ll.lat,
+        lon: ll.lon,
+      });
+      const pts: THREE.Vector3[] = [];
+      const { data } = view;
+      const i0 = Math.max(0, Math.floor((unix - view.windowS - data.tStart) / data.stepS));
+      const i1 = Math.min(data.samples.length - 1, Math.ceil((unix + view.windowS - data.tStart) / data.stepS));
+      for (let i = i0; i <= i1; i++) {
+        const s = data.samples[i];
+        pts.push(moonFixedKmToScene(s.x, s.y, s.z));
+      }
+      view.line.geometry.dispose();
+      view.line.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    }
+    this.craftFixes = fixes;
+  }
+
+  async setRadar(section: RadarSection | null, visible: boolean): Promise<void> {
+    this.radarGroup.clear();
+    if (!section || !visible || section.track.length < 2) {
+      this.radarGroup.visible = false;
+      return;
+    }
+    this.radarGroup.visible = true;
+    const step = Math.max(1, Math.floor(section.track.length / 420));
+    const track = section.track.filter((_, i) => i % step === 0 || i === section.track.length - 1);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    // 208 m is invisible at globe scale; ×500 keeps the curtain readable while the panel states true depth.
+    const depthScene = ((section.depthMaxM - Math.min(0, section.depthMinM)) / 1000 / MOON_RADIUS_KM) * 500;
+    track.forEach((pt, i) => {
+      const top = latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.002);
+      const bottom = latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.002 - depthScene);
+      positions.push(top.x, top.y, top.z, bottom.x, bottom.y, bottom.z);
+      const u = i / (track.length - 1);
+      uvs.push(u, 1, u, 0);
+      if (i < track.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const loader = new THREE.TextureLoader();
+    const tex = await new Promise<THREE.Texture | null>((resolve) => {
+      loader.load(dataUrl(section.panel), resolve, undefined, () => resolve(null));
+    });
+    if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex ?? undefined,
+      color: tex ? 0xffffff : 0x88ccee,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+    });
+    this.radarGroup.add(new THREE.Mesh(geo, mat));
+    const trackPts = track.map((pt) => latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.006));
+    this.radarGroup.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(trackPts),
+        new THREE.LineBasicMaterial({ color: 0xf0c36a }),
+      ),
+    );
+  }
+
+  applyAstronomy(state: LunarState, followEarth: boolean): void {
+    const uniforms = moonUniforms(this.material);
+    uniforms.uSunDir.value.set(state.sunDirThree.x, state.sunDirThree.y, state.sunDirThree.z);
+    if (followEarth && !this.fly) {
+      const dir = new THREE.Vector3(state.earthDirThree.x, state.earthDirThree.y, state.earthDirThree.z);
+      this.camera.position.copy(dir.multiplyScalar(2.85));
+      this.controls.target.set(0, 0, 0);
+    }
+  }
+
+  flyToLatLon(lat: number, lon: number, distance = 2.15): void {
+    const target = latLonToScene(lat, lon, 1).normalize();
+    this.fly = {
+      from: this.camera.position.clone(),
+      to: target.multiplyScalar(distance),
+      target: new THREE.Vector3(0, 0, 0),
+      t: 0,
+    };
+  }
+
+  flyToRadar(section: RadarSection): void {
+    this.flyToLatLon(section.landing.lat, section.landing.lon, 2.35);
+  }
+
+  showWavefront(event: MoonEvent, progress: number): void {
+    if (this.wave) {
+      this.scene.remove(this.wave);
+      this.wave.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const mat = mesh.material as THREE.Material | undefined;
+        mat?.dispose();
+      });
+      this.wave = null;
+    }
+    if (progress <= 0 || event.lat == null || event.lon == null) return;
+    const maxDeg = 140;
+    const radiusDeg = Math.max(0.4, progress * maxDeg);
+    const pts: THREE.Vector3[] = [];
+    const origin = latLonToScene(event.lat, event.lon, 1).normalize();
+    const helper = Math.abs(origin.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(origin, helper).normalize();
+    const bitangent = new THREE.Vector3().crossVectors(origin, tangent).normalize();
+    const ang = THREE.MathUtils.degToRad(radiusDeg);
+    for (let i = 0; i <= 128; i++) {
+      const a = (i / 128) * Math.PI * 2;
+      const dir = origin
+        .clone()
+        .multiplyScalar(Math.cos(ang))
+        .addScaledVector(tangent, Math.sin(ang) * Math.cos(a))
+        .addScaledVector(bitangent, Math.sin(ang) * Math.sin(a))
+        .normalize();
+      pts.push(dir.multiplyScalar(SCENE_RADIUS * 1.018));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    this.wave = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 160, 0.012, 8, true),
+      new THREE.MeshBasicMaterial({ color: 0xffc14d }),
+    );
+    this.scene.add(this.wave);
+  }
+
+  pick(clientX: number, clientY: number, canvas: HTMLCanvasElement): ScenePick | null {
+    const rect = canvas.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const objects = [
+      ...this.stations.children,
+      ...this.eventBatches.filter((b) => b.mesh.visible).map((b) => b.mesh),
+      ...this.craftGroup.children.filter((c) => c instanceof THREE.Mesh),
+    ];
+    const hits = this.raycaster.intersectObjects(objects, false);
+    if (hits[0]) {
+      const hit = hits[0];
+      if (hit.object.userData.kind === "event-batch" && hit.instanceId != null) {
+        const batch = this.eventBatches.find((b) => b.mesh === hit.object);
+        const id = batch?.ids[hit.instanceId];
+        const event = this.catalogEvents.find((e) => e.id === id);
+        if (event) {
+          return {
+            kind: "event",
+            id: event.id,
+            label: event.name,
+            detail: `${event.type.replaceAll("_", " ")} · ${event.time}`,
+          };
+        }
+      }
+      const data = hit.object.userData as { kind: ScenePick["kind"]; id: string };
+      if (data.kind === "station") {
+        const station = this.catalogStations.find((s) => s.id === data.id);
+        return {
+          kind: "station",
+          id: data.id,
+          label: station?.name ?? data.id,
+          detail: station ? `${station.lat.toFixed(2)}°, ${station.lon.toFixed(2)}°E` : "",
+        };
+      }
+      if (data.kind === "craft") {
+        const craft = this.craftViews.find((c) => c.data.key === data.id);
+        const p = hit.object.position;
+        const alt = p.length() * MOON_RADIUS_KM - MOON_RADIUS_KM;
+        const ll = sceneToLatLon(p);
+        return {
+          kind: "craft",
+          id: data.id,
+          label: craft?.data.name ?? data.id,
+          detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+        };
+      }
+    }
+    const moonHit = this.raycaster.intersectObject(this.moon, false)[0];
+    if (moonHit) {
+      const ll = sceneToLatLon(moonHit.point);
+      return {
+        kind: "surface",
+        id: "surface",
+        label: "Lunar surface",
+        detail: `${ll.lat.toFixed(2)}°, ${ll.lon.toFixed(2)}°E`,
+      };
+    }
+    return null;
+  }
+
+  resize(): void {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    this.camera.aspect = w / Math.max(h, 1);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  render(): void {
+    if (this.fly) {
+      this.fly.t = Math.min(1, this.fly.t + 0.035);
+      const k = 1 - Math.pow(1 - this.fly.t, 3);
+      this.camera.position.lerpVectors(this.fly.from, this.fly.to, k);
+      this.controls.target.lerp(this.fly.target, 0.2);
+      if (this.fly.t >= 1) this.fly = null;
+    }
+    this.controls.update();
+    if (this.cutaway > 0.01) this.syncClipPlane();
+    this.renderer.render(this.scene, this.camera);
+    this.updateLabels();
+  }
+
+  private buildInterior(): void {
+    const crust = new THREE.Mesh(new THREE.SphereGeometry(0.97, 64, 48), this.interiorMaterial(0xc4a574));
+    const mantle = new THREE.Mesh(new THREE.SphereGeometry(0.72, 48, 32), this.interiorMaterial(0x8a6a52));
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.28, 32, 24), this.interiorMaterial(0xa33b32));
+    this.interior.add(crust, mantle, core);
+    this.interior.visible = false;
+  }
+
+  private interiorMaterial(color: number): THREE.ShaderMaterial {
+    const uniforms = moonUniforms(this.material);
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uClipNormal: uniforms.uClipNormal,
+        uClipConst: uniforms.uClipConst,
+        uClipOn: uniforms.uClipOn,
+      },
+      side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform vec3 uClipNormal;
+        uniform float uClipConst;
+        uniform float uClipOn;
+        varying vec3 vWorld;
+        void main() {
+          if (uClipOn > 0.5 && dot(vWorld, normalize(uClipNormal)) > uClipConst) discard;
+          float shade = 0.55 + 0.45 * max(dot(normalize(vWorld), normalize(uClipNormal)), 0.0);
+          gl_FragColor = vec4(uColor * shade, 1.0);
+        }
+      `,
+    });
+  }
+
+  private ensureLabel(id: string, text: string, cls: string): void {
+    let el = this.labelNodes.get(id);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = `map-label ${cls}`;
+      this.labelRoot.appendChild(el);
+      this.labelNodes.set(id, el);
+    }
+    el.textContent = text;
+  }
+
+  private updateLabels(): void {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const project = (pos: THREE.Vector3, el: HTMLElement | undefined, visible: boolean) => {
+      if (!el) return;
+      if (!visible) {
+        el.style.display = "none";
+        return;
+      }
+      const p = pos.clone().project(this.camera);
+      const behind = p.z > 1;
+      const x = (p.x * 0.5 + 0.5) * w;
+      const y = (-p.y * 0.5 + 0.5) * h;
+      const facing = pos.clone().normalize().dot(this.camera.position.clone().normalize()) > 0.05;
+      if (behind || !facing || x < 0 || y < 0 || x > w || y > h) {
+        el.style.display = "none";
+        return;
+      }
+      el.style.display = "block";
+      el.style.transform = `translate(${x}px, ${y}px)`;
+    };
+
+    for (const child of this.stations.children) {
+      project(child.position, this.labelNodes.get(`station-${child.userData.id}`), true);
+    }
+    for (const view of this.craftViews) {
+      project(
+        view.marker.position,
+        this.labelNodes.get(`craft-${view.data.key}`),
+        this.craftGroup.visible && view.marker.visible,
+      );
+    }
+  }
+}
+
+function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+
+function interpolateCraft(craft: CraftEphem, unix: number): { x: number; y: number; z: number } | null {
+  if (unix < craft.tStart || unix > craft.tEnd || craft.samples.length < 2) return null;
+  const f = (unix - craft.tStart) / craft.stepS;
+  const i = Math.min(craft.samples.length - 2, Math.max(0, Math.floor(f)));
+  const u = Math.min(1, Math.max(0, f - i));
+  const at = (k: number) => craft.samples[Math.min(craft.samples.length - 1, Math.max(0, k))];
+  const p0 = at(i - 1);
+  const p1 = at(i);
+  const p2 = at(i + 1);
+  const p3 = at(i + 2);
+  return {
+    x: catmull(p0.x, p1.x, p2.x, p3.x, u),
+    y: catmull(p0.y, p1.y, p2.y, p3.y, u),
+    z: catmull(p0.z, p1.z, p2.z, p3.z, u),
+  };
+}

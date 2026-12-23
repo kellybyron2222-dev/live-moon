@@ -1,0 +1,266 @@
+{
+  "schema": "live-moon/textures/v1",
+  "source": {
+    "name": "NASA SVS CGI Moon Kit (https://svs.gsfc.nasa.gov/4720/)",
+    "color": "lroc_color_2k.jpg (2048x1024, 2025 LROC colour map, centred on 0 deg longitude)",
+    "displacement": "ldem_4_uint.tif (1440x720 = 4 px/deg, unsigned 16-bit, centred on 0 deg longitude)",
+    "download_base": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/",
+    "credit": "NASA's Scientific Visualization Studio (Ernie Wright); LROC / LOLA (NASA/GSFC/Arizona State Univ.)",
+    "source_md5": {
+      "lroc_color_2k.jpg": "7b62dd26e37155ab43057ecb81d5bfaa",
+      "ldem_4_uint.tif": "57582c4a941f41115f7782c3635ea215"
+    }
+  },
+  "uv_mapping": {
+    "projection": "equirectangular (simple cylindrical), planetocentric latitude, east-positive longitude",
+    "layout": "0-degree-centered (NASA SVS CGI Moon Kit layout): left edge = 180 deg meridian, centre = 0 deg",
+    "width": 2048,
+    "height": 1024,
+    "u_of_lon_signed": "u = (lon_signed + 180) / 360, lon_signed in [-180, +180)",
+    "u_of_lon_0_360": "u = (((lon_0_360 + 180) % 360)) / 360",
+    "lon_signed_of_u": "lon_signed = u * 360 - 180",
+    "lon_0_360_of_u": "lon_0_360 = (u * 360 + 180) % 360",
+    "u_samples": {
+      "u=0.0 (left edge)": {
+        "lon_signed": -180.0,
+        "lon_0_360": 180.0
+      },
+      "u=0.5 (centre)": {
+        "lon_signed": 0.0,
+        "lon_0_360": 0.0
+      },
+      "u=1.0 (right edge)": {
+        "lon_signed": 180.0,
+        "lon_0_360": 180.0
+      }
+    },
+    "pixel_centre_rule": "column x (0-based) centre is at u = (x + 0.5) / width; row y centre at lat = 90 - (y + 0.5) / height * 180",
+    "v": "top image row = north pole (+90), bottom row = south pole (-90). Keep three.js Texture.flipY = true (default) so the top row maps to SphereGeometry's north pole.",
+    "threejs_placement": {
+      "axes": "+X = (lat 0, lon 0), +Y = north pole, east longitudes toward -Z",
+      "x": "cos(lat) * cos(lon_signed)",
+      "y": "sin(lat)",
+      "z": "-cos(lat) * sin(lon_signed)",
+      "lon_signed_from_0_360": "lon_signed = ((lon_0_360 + 180) % 360) - 180",
+      "note": "Applies to a default three.js SphereGeometry (phiStart = 0) with no extra mesh rotation."
+    },
+    "events_json_note": "public/data/events.json stores lon as east-positive 0..360; convert with the formulas above before computing u."
+  },
+  "longitude_convention_verification": {
+    "svs_statement": "SVS page: colour and displacement maps are 'centered on 0 deg longitude'.",
+    "method": "Known features sampled at u = (lon_signed + 180)/360 on the produced grids.",
+    "elevation_checks": [
+      {
+        "feature": "South Pole-Aitken basin floor",
+        "lat": -53.0,
+        "lon_signed": -169.0,
+        "u": 0.03056,
+        "elevation_m": -6868.5,
+        "expectation": "deep low, < -5000 m",
+        "pass": true
+      },
+      {
+        "feature": "Mare Imbrium",
+        "lat": 35.0,
+        "lon_signed": -17.0,
+        "u": 0.45278,
+        "elevation_m": -2331.0,
+        "expectation": "mare low, < -1000 m",
+        "pass": true
+      },
+      {
+        "feature": "Orientale basin",
+        "lat": -19.0,
+        "lon_signed": -95.0,
+        "u": 0.23611,
+        "elevation_m": -2660.0,
+        "expectation": "low, < -1000 m",
+        "pass": true
+      },
+      {
+        "feature": "Farside highlands (median, lat -10..20, lon 140..170)",
+        "lat": 5.0,
+        "lon_signed": 155.0,
+        "u": 0.93056,
+        "elevation_m": 1614.0,
+        "expectation": "high, > 0 m",
+        "pass": true
+      }
+    ],
+    "global_minimum": {
+      "elevation_m": -8585.0,
+      "lat": -70.4,
+      "lon_signed": -172.35,
+      "note": "deepest point should fall inside the South Pole-Aitken basin (farside south)"
+    },
+    "global_maximum": {
+      "elevation_m": 10356.5,
+      "lat": 5.36,
+      "lon_signed": -158.64,
+      "note": "highest point should fall on the farside highlands north of SPA"
+    },
+    "color_vs_elevation_correlation": {
+      "as_is": 0.3674,
+      "color_mirrored_left_right": 0.2273,
+      "color_rolled_180deg": -0.4308,
+      "note": "maria are dark and low, so positive correlation is expected only when both maps share the same longitude layout"
+    }
+  },
+  "reference_sites": [
+    {
+      "site": "Apollo 11 / S11",
+      "lat": 0.674,
+      "lon_signed": 23.473,
+      "lon_0_360": 23.473,
+      "u": 0.5652,
+      "pixel_x": 1157,
+      "pixel_y": 508,
+      "color_rgb": [
+        122,
+        125,
+        132
+      ],
+      "elevation_m": -1906.0
+    },
+    {
+      "site": "Apollo 12 / S12",
+      "lat": -3.013,
+      "lon_signed": -23.422,
+      "lon_0_360": 336.578,
+      "u": 0.43494,
+      "pixel_x": 890,
+      "pixel_y": 529,
+      "color_rgb": [
+        135,
+        133,
+        134
+      ],
+      "elevation_m": -1445.5
+    },
+    {
+      "site": "Apollo 14 / S14",
+      "lat": -3.644,
+      "lon_signed": -17.471,
+      "lon_0_360": 342.529,
+      "u": 0.45147,
+      "pixel_x": 924,
+      "pixel_y": 532,
+      "color_rgb": [
+        160,
+        156,
+        153
+      ],
+      "elevation_m": -1053.0
+    },
+    {
+      "site": "Apollo 15 / S15",
+      "lat": 26.132,
+      "lon_signed": 3.634,
+      "lon_0_360": 3.634,
+      "u": 0.51009,
+      "pixel_x": 1044,
+      "pixel_y": 363,
+      "color_rgb": [
+        149,
+        144,
+        140
+      ],
+      "elevation_m": -1821.5
+    },
+    {
+      "site": "Apollo 16 / S16",
+      "lat": -8.973,
+      "lon_signed": 15.5,
+      "lon_0_360": 15.5,
+      "u": 0.54306,
+      "pixel_x": 1112,
+      "pixel_y": 563,
+      "color_rgb": [
+        206,
+        204,
+        205
+      ],
+      "elevation_m": 192.5
+    },
+    {
+      "site": "Apollo 17",
+      "lat": 20.191,
+      "lon_signed": 30.772,
+      "lon_0_360": 30.772,
+      "u": 0.58548,
+      "pixel_x": 1199,
+      "pixel_y": 397,
+      "color_rgb": [
+        109,
+        107,
+        110
+      ],
+      "elevation_m": -2641.5
+    },
+    {
+      "site": "Chang'e-4 lander (LROC)",
+      "lat": -45.4561,
+      "lon_signed": 177.5885,
+      "lon_0_360": 177.5885,
+      "u": 0.9933,
+      "pixel_x": 2034,
+      "pixel_y": 770,
+      "color_rgb": [
+        165,
+        157,
+        154
+      ],
+      "elevation_m": -5922.5
+    }
+  ],
+  "displacement_encoding": {
+    "file_16bit": "ldem_4_u16.png",
+    "file_webgl": "ldem_4_rg8.webp (lossless) (R = high byte, G = low byte of the same 16-bit value; B = 0)",
+    "decode_webgl": "uint16 = R * 256 + G  (sample the RG8 texture with no colour-space conversion; NearestFilter or manual bilinear)",
+    "formula": "elevation_m = uint16 * 0.5 - 10000.0   (metres relative to the 1737.4 km reference sphere)",
+    "radius_m": "radius_m = 1737400 + elevation_m = 1727400 + uint16 * 0.5",
+    "source_units": "SVS: unsigned 16-bit TIFF in half-metres relative to a radius of 1,727,400 m",
+    "elevation_min_m": -8585.0,
+    "elevation_max_m": 10356.5,
+    "resample": "native 1440x720 -> 2048x1024 bilinear (periodic in longitude)",
+    "threejs_hint": "PNG 16-bit loads via texture type UnsignedShort? Not in browsers; use ldem_4_rg8.webp as a plain RGBA8 texture (colorSpace = NoColorSpace) and decode in the vertex shader."
+  },
+  "files": {
+    "ldem_4_8bit_preview.webp": {
+      "bytes": 132492,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "RGB",
+      "format": "WEBP"
+    },
+    "ldem_4_rg8.webp": {
+      "bytes": 2607278,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "RGB",
+      "format": "WEBP"
+    },
+    "ldem_4_u16.png": {
+      "bytes": 3122203,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "I;16",
+      "format": "PNG"
+    },
+    "lroc_color_2k.webp": {
+      "bytes": 271614,
+      "size": [
+        2048,
+        1024
+      ],
+      "mode": "RGB",
+      "format": "WEBP"
+    }
+  }
+}

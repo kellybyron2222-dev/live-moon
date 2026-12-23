@@ -1,0 +1,71 @@
+# `public/data` contract
+
+These files are the verified pipeline products. Longitude is east-positive, stored as 0–360°. Texture and GRAIL maps use the NASA CGI Moon Kit layout: equirectangular, north at the top, **0° at the image center** (`u = 0` → −180°, `u = 0.5` → 0°, `u = 1` → +180°).
+
+Scene axes are in `src/coords.ts`. Moon-fixed MOON_ME is Z-up kilometres; the renderer maps that to Three.js Y-up.
+
+## Textures
+
+| Path | Meaning |
+|---|---|
+| `textures/lroc_color_2k.webp` | LROC color, 2048×1024 |
+| `textures/ldem_4_rg8.webp` | LOLA elevation packed as RG8: `uint16 = R*256 + G`, `elevation_m = uint16 * 0.5 - 10000` |
+| `textures/ldem_4_8bit_preview.webp` | 8-bit preview of the same DEM |
+| `textures/meta.json` | UV convention, decode formula, spot checks |
+
+The globe shader decodes the RG8 map. Display relief is exaggerated ×6 so craters stay readable; the decode itself is the LOLA formula.
+
+## `events.json`
+
+Columnar catalog, schema version 1.
+
+- `events.columns` + `events.rows`. Reconstruct with `Object.fromEntries(columns.map((c, i) => [c, row[i] ?? null]))`. Trailing nulls may be omitted.
+- 13,057 events; located rows have numeric `lat` and `lon`.
+- `stations[]` uses `station` (`S11`…`S16`), `lat`, `lon` (0–360).
+- `deep_moonquake_clusters[]` uses `cluster`, `lat`, `lon`, `depth_km`.
+- `recordings[]` paths are site-root relative, for example `data/traces/a14_sivb_S12.json`, `data/audio/a14_sivb_S12.opus`, `data/audio/a14_sivb_S12.mp3`.
+- `primary_recording` names the preferred trace.
+
+Share id `a14_sivb`. The alias `apollo14-sivb` resolves to the same event.
+
+## `traces/*.json`
+
+Each visually QC'd trace includes `event_id`, `station`, `channel`, `sample_rate_hz`, `start_utc`, `duration_s`, `speedup_factor` (200), `event_offset_s`, `t_offsets_s[]`, `samples[]`, and `audio.opus` / `audio.mp3`.
+
+The player draws the trace against `t_offsets_s` and plays the Opus file, falling back to MP3. Recorded events do not use synthesized audio.
+
+## Gravity
+
+| Path | Meaning |
+|---|---|
+| `gravity/grail_bouguer_l600.webp` | GRAIL Bouguer disturbance, degree 600, mGal |
+| `gravity/grail_crust_thickness_m1.webp` | Wieczorek Model 1 crustal thickness, km |
+| `gravity/grail_bouguer_l600_legend.png` | Bouguer colorbar |
+| `gravity/grail_crust_thickness_m1_legend.png` | Crust colorbar |
+| `gravity/grail_crust_thickness_m1_u8.png` | Thickness index: `km = idx / 255 * 70` |
+| `gravity/meta.json` | Colorbar stops, sources, spot checks |
+
+## `ephem/spacecraft.json`
+
+Schema `live-moon/spacecraft-ephem/v1`.
+
+- `spacecraft` is an object keyed by `lro`, `ch2`, `danuri`, `artemis_p1`, `artemis_p2`.
+- Each craft has `t_start`, `step_s`, and `samples` as `[x_km, y_km, z_km]` on the uniform grid `t_start + i * step_s`.
+- Frame is Moon-fixed MOON_ME, Z-up, kilometres.
+- The app interpolates with cubic Catmull-Rom and maps Z-up to Three.js Y-up.
+
+Refresh with `python3 pipeline/fetch_ephem.py`.
+
+## Radar
+
+`radar/ce4_lpr.json` plus:
+
+- `radar/ce4_lpr_radargram.webp` — annotated section
+- `radar/ce4_lpr_radargram_panel.webp` — panel image used on the 3D curtain
+
+Ground track points are `[distance_m, lat, lon_0_360, north_m, east_m]`. Depth uses the stated assumption of 0.16 m/ns. Spacing along the Roncoroni et al. (2024) rover path is approximate; the UI shows that caveat.
+
+## Tour and credits
+
+- `tour.json` — seven guided stops. `event_id` values match catalog ids. The radar stop uses `radar_id` `ce4_lpr`.
+- `credits.json` — datasets, libraries, badges, and the honesty note rendered in the Credits modal.

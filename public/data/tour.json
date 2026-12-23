@@ -1,0 +1,90 @@
+[
+  {
+    "id": "moon_tonight",
+    "title": "The Moon Tonight",
+    "subtitle": "Live terminator, phase and libration",
+    "badge": "Live",
+    "lat": 0,
+    "lon": 0,
+    "camera_alt_km": 6000,
+    "layer": "optical",
+    "cutaway": false,
+    "caption": "Phase, the sub-solar point (terminator) and optical libration are computed in the browser for the current UTC time with astronomy-engine; on Dec 7, 2026 its sub-Earth point matched JPL Horizons to within ~0.02\u00b0. LROC color (CGI Moon Kit) is displaced by LOLA topography. No seismometer is operating on the Moon: the Apollo PSE network was shut down on Sept 30, 1977, and all seismic data here are historic recordings from 1969\u20131977."
+  },
+  {
+    "id": "a14_sivb_ringing",
+    "title": "Apollo 14 S-IVB Impact: The Moon Rings",
+    "subtitle": "Feb 4, 1971, 07:40:55 UTC \u00b7 station S12, Oceanus Procellarum",
+    "badge": "Historic",
+    "lat": -8.09,
+    "lon": 333.98,
+    "camera_alt_km": 1200,
+    "layer": "optical",
+    "cutaway": false,
+    "event_id": "a14_sivb",
+    "caption": "The spent Saturn S-IVB stage struck at 8.09\u00b0S, 26.02\u00b0W (Nakamura 1983), and S12 (3.01\u00b0S, 23.42\u00b0W) recorded a signal with a slow rise and a coda lasting about an hour. The long ringing comes from intense scattering in the dry, fractured megaregolith combined with very low attenuation (seismic Q ~3000\u20135000), so energy reverberates instead of dying away. Audio is the real S12 seismogram, time-compressed; the speed-up factor is shown on screen."
+  },
+  {
+    "id": "a12_lm_impact",
+    "title": "Apollo 12 LM Impact",
+    "subtitle": "Nov 20, 1969, 22:17:17 UTC \u00b7 first deliberate artificial impact",
+    "badge": "Historic",
+    "lat": -3.94,
+    "lon": 338.8,
+    "camera_alt_km": 1000,
+    "layer": "optical",
+    "cutaway": false,
+    "event_id": "a12_lm",
+    "caption": "The Apollo 12 ascent stage was crashed at 3.94\u00b0S, 21.20\u00b0W, close to the Apollo 12 PSE at S12, and was the first deliberate impact recorded by the network. The unexpectedly long, reverberant signal is the origin of the famous description that the Moon \"rang like a bell\"."
+  },
+  {
+    "id": "deep_moonquake_clusters",
+    "title": "Deep Moonquake Clusters",
+    "subtitle": "Repeating nests ~700\u20131200 km deep",
+    "badge": "Historic",
+    "lat": -15.7,
+    "lon": 323.4,
+    "camera_alt_km": 3500,
+    "layer": "optical",
+    "cutaway": true,
+    "event_id": "dmq_1975_304_0634",
+    "caption": "Deep moonquakes recur at fixed nests; Nakamura (2005) places cluster A1 at 15.7\u00b0S, 36.6\u00b0W and 867 \u00b1 29 km depth, and most located nests fall between ~700 and 1200 km. Each nest repeats with tidal periodicities (monthly and fortnightly), tying the events to tidal stress in the deep interior. Cutaway mode shows the nests at true depth inside the globe."
+  },
+  {
+    "id": "grail_gravity_crust",
+    "title": "GRAIL Gravity & Crustal Dichotomy",
+    "subtitle": "Bouguer mascons and crustal thickness (Wieczorek et al. 2013)",
+    "badge": "Historic",
+    "lat": 5,
+    "lon": 305,
+    "camera_alt_km": 5000,
+    "layer": "bouguer",
+    "cutaway": false,
+    "caption": "The GRAIL Bouguer map (GRGM900C, truncated at degree 600) shows strong positive mascons under the nearside basins: Orientale +434 mGal, Imbrium +619 mGal, against \u2212284 mGal at 0\u00b0, 180\u00b0 on the farside. The Wieczorek crustal-thickness Model 1 averages ~23 km on the nearside versus ~38 km on the farside, with thinned crust beneath basins (Imbrium ~10 km, Orientale ~8 km). Toggle to the crust layer and open the cutaway to see the thickness contrast in section."
+  },
+  {
+    "id": "ce4_lpr_von_karman",
+    "title": "Subsurface Radar: Von K\u00e1rm\u00e1n Crater",
+    "subtitle": "Chang'e-4 / Yutu-2 low-frequency (60 MHz) LPR",
+    "badge": "Historic",
+    "lat": -45.4561,
+    "lon": 177.5885,
+    "camera_alt_km": 150,
+    "layer": "optical",
+    "cutaway": false,
+    "radar_id": "ce4_lpr",
+    "caption": "Yutu-2's 60 MHz ground-penetrating radar imaged the farside subsurface along its traverse from the Chang'e-4 landing site in Von K\u00e1rm\u00e1n crater (45.4561\u00b0S, 177.5885\u00b0E, LROC). The low-frequency section shows layered ejecta deposits over buried mare basalt flows. Depths depend on an assumed radar velocity, which is stated on the depth axis."
+  },
+  {
+    "id": "present_day_orbiters",
+    "title": "Present-Day Lunar Orbiters",
+    "subtitle": "LRO, Chandrayaan-2, Danuri, ARTEMIS P1/P2",
+    "badge": "Near-live",
+    "lat": 0,
+    "lon": 0,
+    "camera_alt_km": 12000,
+    "layer": "optical",
+    "cutaway": false,
+    "caption": "Tracks come from JPL Horizons in the Moon-fixed frame for LRO (\u221285), Chandrayaan-2 (\u2212152), Danuri (\u2212155) and ARTEMIS P1/P2 (\u2212192/\u2212193), pre-baked into the repo with a generation timestamp. These are tracking-fitted ephemerides plus predictions, not real-time telemetry. In the current file, altitudes span ~46\u2013217 km for the low polar orbiters and ~130\u201317,600 km for ARTEMIS."
+  }
+]

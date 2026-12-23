@@ -1,2 +1,38 @@
-# live-moon
-Interactive 3D Live Moon Model blending real-time lunar astronomy and spacecraft orbits with Apollo seismic, GRAIL gravity, and radar geophysics.
+# Live Moon Model
+
+Interactive 3D Moon for a static host. The globe shows the live terminator, phase, and libration from `astronomy-engine`, then lets you replay historic Apollo seismograms, open a subsurface cutaway, and follow near-live orbiters.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+`vite.config.ts` uses `base: './'` so the same `dist/` works on GitHub Pages project sites and other subpaths. Set `VITE_BASE=/` for a root host.
+
+## What is live
+
+| Badge | Meaning |
+|---|---|
+| Live | Phase, terminator, libration, sub-Earth and sub-solar points computed in the browser |
+| Near-live | Spacecraft positions interpolated from pre-baked JPL Horizons vectors, labeled with the file timestamp |
+| Historic | Apollo seismograms, GRAIL gravity and crust, Chang'e-4 radar section |
+
+No working seismometer is currently on the Moon. The Apollo network ended on 30 September 1977.
+
+## Data
+
+See [DATA.md](DATA.md) for every `public/data/` path and JSON schema. The QC checklist is [docs/qc-checklist.md](docs/qc-checklist.md). Pipeline notes are in [pipeline/README.md](pipeline/README.md).
+
+Share links use query parameters, for example `?event=a14_sivb` or `?event=apollo14-sivb`.
+
+## Deploy
+
+`.github/workflows/deploy-pages.yml` builds and publishes `dist/` to GitHub Pages. `.github/workflows/refresh-ephem.yml` refreshes Horizons samples with `pipeline/fetch_ephem.py`.

@@ -1,0 +1,45 @@
+name: Refresh lunar spacecraft ephemeris
+
+# Daily Horizons -> public/data/ephem/spacecraft.json (rolling window: now-2 d .. now+7 d).
+# Commits only when the ephemeris data actually changed.
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC daily (01:00 EST / 02:00 EDT)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-ephem
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch ephemerides from JPL Horizons
+        run: python pipeline/fetch_ephem.py
+        # The script uses only the standard library, leaves the previous JSON
+        # untouched if any spacecraft fails or a spot check disagrees, and
+        # skips rewriting the file when the data is unchanged.
+
+      - name: Commit if changed
+        run: |
+          git add public/data/ephem/spacecraft.json
+          if git diff --cached --quiet -- public/data/ephem/spacecraft.json; then
+            echo "Ephemeris unchanged; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh lunar spacecraft ephemeris from JPL Horizons ($(date -u +%Y-%m-%d))"
+          git push
