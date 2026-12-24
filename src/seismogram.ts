@@ -91,6 +91,53 @@ export class SeismogramView {
     this.draw();
   }
 
+  renderExportCanvas(meta: {
+    title: string;
+    originUtc: string;
+    stations: string;
+    modeLabel: string;
+  }): HTMLCanvasElement | null {
+    const plot = document.createElement("canvas");
+    plot.width = 1480;
+    plot.height = this.mode === "waveform" ? 280 : 420;
+    const prevCanvas = this.canvas;
+    const prevCtx = this.ctx;
+    const prevImage = this.spectrogramImage;
+    const plotCtx = plot.getContext("2d");
+    if (!plotCtx) return null;
+    this.canvas = plot;
+    this.ctx = plotCtx;
+    this.spectrogramImage = null;
+    try {
+      this.draw();
+    } finally {
+      this.canvas = prevCanvas;
+      this.ctx = prevCtx;
+      this.spectrogramImage = prevImage;
+      this.draw();
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 1680;
+    canvas.height = plot.height + 168;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#070b10";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#e7eef5";
+    ctx.font = "600 30px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(meta.title, 40, 48);
+    ctx.fillStyle = "#93a6b8";
+    ctx.font = "18px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(`${meta.modeLabel}  ·  Origin ${meta.originUtc}`, 40, 80);
+    ctx.fillText(`Station(s): ${meta.stations}`, 40, 108);
+    ctx.drawImage(plot, 40, 128);
+    ctx.fillStyle = "#8aa0b5";
+    ctx.font = "16px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("Historic Apollo PSE waveforms via EarthScope FDSN  ·  Live Moon Model", 40, canvas.height - 24);
+    return canvas;
+  }
+
   uniqueStationTraces(): TraceFile[] {
     const seen = new Set<string>();
     const out: TraceFile[] = [];
@@ -160,8 +207,9 @@ export class SeismogramView {
       plot(duration * Math.max(this.progress, 0), "#7ddec8");
 
       ctx.fillStyle = "#d5e4ef";
-      ctx.font = `${Math.max(11, rowH * 0.18)}px ui-monospace, monospace`;
-      ctx.fillText(`${trace.station}  ${trace.channel}  ×${trace.speedup}`, 10, y0 + 16);
+      const labelSize = Math.max(11, rowH * 0.18);
+      ctx.font = `${labelSize}px ui-monospace, monospace`;
+      ctx.fillText(`${trace.station}  ${trace.channel}  ×${trace.speedup}`, 10, y0 + labelSize + 4);
     });
     const x = this.progress * w;
     ctx.strokeStyle = "#f0c36a";

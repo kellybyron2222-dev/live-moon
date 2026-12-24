@@ -27,6 +27,27 @@ export class ReplayAudio {
     this.mode = "silent";
   }
 
+  pause(): void {
+    this.el?.pause();
+    if (this.el) this.label = `Paused · historic Apollo PSE audio ×${this.speedup}`;
+  }
+
+  async resume(): Promise<void> {
+    if (!this.el) return;
+    try {
+      await this.el.play();
+      this.mode = "file";
+      this.label = `Historic Apollo PSE audio ×${this.speedup} (real recording, time-compressed)`;
+    } catch {
+      this.mode = "file";
+      this.label = `Historic audio ready ×${this.speedup} — press Play to hear the recording`;
+    }
+  }
+
+  get paused(): boolean {
+    return Boolean(this.el && this.el.paused && !this.el.ended && this.el.currentTime > 0);
+  }
+
   get currentTime(): number {
     return this.el?.currentTime ?? 0;
   }

@@ -1,9 +1,15 @@
 import { formatLat, formatLon } from "../coords";
-import { masconPeak, type TransectSample } from "../geophysics/transect";
+import { masconPeak, type LatLon, type TransectSample } from "../geophysics/transect";
 
 export interface TransectHover {
   index: number;
   sample: TransectSample;
+}
+
+export interface TransectExportMeta {
+  title: string;
+  start: LatLon;
+  end: LatLon;
 }
 
 export class TransectPanel {
@@ -17,6 +23,7 @@ export class TransectPanel {
   private hoverIndex: number | null = null;
   private onHover: ((hover: TransectHover | null) => void) | null = null;
   private collapsed = false;
+  private exportMeta: TransectExportMeta | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -47,10 +54,11 @@ export class TransectPanel {
     return this.collapsed;
   }
 
-  setProfile(title: string, samples: TransectSample[], note: string): void {
+  setProfile(title: string, samples: TransectSample[], note: string, meta?: TransectExportMeta): void {
     this.samples = samples;
     this.titleEl.textContent = title;
     this.noteEl.textContent = note;
+    this.exportMeta = meta ?? null;
     this.hoverIndex = null;
     this.root.hidden = false;
     this.collapsed = false;
@@ -61,8 +69,13 @@ export class TransectPanel {
   clear(): void {
     this.samples = [];
     this.hoverIndex = null;
+    this.exportMeta = null;
     this.root.hidden = true;
     this.hoverEl.textContent = "Hover the profile to read distance, lat/lon, elevation, Bouguer, and Moho depth.";
+  }
+
+  hasSamples(): boolean {
+    return this.samples.length >= 2;
   }
 
   resize(): void {
@@ -72,6 +85,42 @@ export class TransectPanel {
     this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
     this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
     this.draw();
+  }
+
+  renderExportCanvas(): HTMLCanvasElement | null {
+    if (this.samples.length < 2) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 980;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#070b10";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const title = this.exportMeta?.title ?? this.titleEl.textContent ?? "Geophysical Profile";
+    ctx.fillStyle = "#e7eef5";
+    ctx.font = "600 32px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(title, 48, 52);
+    ctx.fillStyle = "#93a6b8";
+    ctx.font = "18px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const start = this.exportMeta?.start ?? this.samples[0];
+    const end = this.exportMeta?.end ?? this.samples[this.samples.length - 1];
+    ctx.fillText(
+      `A ${formatLat(start.lat)} ${formatLon(start.lon)}   →   B ${formatLat(end.lat)} ${formatLon(end.lon)}`,
+      48,
+      84,
+    );
+
+    this.paintChart(ctx, 36, 108, canvas.width - 72, canvas.height - 188, false);
+
+    ctx.fillStyle = "#8aa0b5";
+    ctx.font = "16px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(
+      "NASA LRO LOLA LDEM_4 · GRAIL Bouguer L600 · Wieczorek Model 1 crust / Moho  ·  Live Moon Model",
+      48,
+      canvas.height - 28,
+    );
+    return canvas;
   }
 
   private handlePointer(ev: PointerEvent): void {
@@ -100,9 +149,22 @@ export class TransectPanel {
   }
 
   private draw(): void {
-    const { ctx, canvas } = this;
-    const w = canvas.width;
-    const h = canvas.height;
+    this.paintChart(this.ctx, 0, 0, this.canvas.width, this.canvas.height, true);
+  }
+
+  private paintChart(
+    ctx: CanvasRenderingContext2D,
+    originX: number,
+    originY: number,
+    w: number,
+    h: number,
+    showHover: boolean,
+  ): void {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(originX, originY, w, h);
+    ctx.clip();
+    ctx.translate(originX, originY);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, w, h);
@@ -110,14 +172,15 @@ export class TransectPanel {
       ctx.fillStyle = "#8aa0b5";
       ctx.font = `${Math.max(12, h * 0.08)}px ui-monospace, monospace`;
       ctx.fillText("Select a preset or draw a transect", 16, h * 0.55);
+      ctx.restore();
       return;
     }
 
     const padL = Math.max(46, w * 0.08);
-    const padR = 12;
-    const padT = 18;
-    const gap = 16;
-    const padB = 22;
+    const padR = Math.max(12, w * 0.02);
+    const padT = Math.max(18, h * 0.07);
+    const gap = Math.max(16, h * 0.045);
+    const padB = Math.max(22, h * 0.055);
     const plotW = w - padL - padR;
     const topH = (h - padT - padB - gap) * 0.42;
     const botY = padT + topH + gap;
@@ -127,7 +190,7 @@ export class TransectPanel {
     const bouguer = this.samples.map((s) => s.bouguerMgal);
     const bMin = Math.min(-50, ...bouguer);
     const bMax = Math.max(50, ...bouguer);
-    this.drawFrame(padL, padT, plotW, topH, "GRAIL Bouguer (mGal)", `${bMax.toFixed(0)}`, `${bMin.toFixed(0)}`);
+    this.drawFrame(ctx, h, padL, padT, plotW, topH, "GRAIL Bouguer (mGal)", `${bMax.toFixed(0)}`, `${bMin.toFixed(0)}`);
     const yB = (v: number) => padT + ((bMax - v) / Math.max(1e-6, bMax - bMin)) * topH;
     ctx.strokeStyle = "rgba(246,245,245,0.45)";
     ctx.setLineDash([4, 4]);
@@ -169,6 +232,8 @@ export class TransectPanel {
     const zMin = Math.min(...moho) - 8;
     const exaggeration = verticalExaggeration(distMax, zMax - zMin, plotW, botH);
     this.drawFrame(
+      ctx,
+      h,
       padL,
       botY,
       plotW,
@@ -229,18 +294,20 @@ export class TransectPanel {
     ctx.strokeStyle = "#7ddec8";
     ctx.stroke();
 
-    ctx.fillStyle = "#c4a574";
-    ctx.fillText("crust", padL + 8, botY + 14);
-    ctx.fillStyle = "#7ddec8";
-    ctx.fillText("Moho", padL + 52, botY + 14);
-    ctx.fillStyle = "#c9a08a";
-    ctx.fillText("upper mantle", padL + 96, botY + 14);
+    if (h < 360) {
+      ctx.fillStyle = "#c4a574";
+      ctx.fillText("crust", padL + 8, botY + 14);
+      ctx.fillStyle = "#7ddec8";
+      ctx.fillText("Moho", padL + 52, botY + 14);
+      ctx.fillStyle = "#c9a08a";
+      ctx.fillText("upper mantle", padL + 96, botY + 14);
+    }
 
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText("0 km", padL, h - 6);
     ctx.fillText(`${distMax.toFixed(0)} km`, padL + plotW - 52, h - 6);
 
-    if (this.hoverIndex != null) {
+    if (showHover && this.hoverIndex != null) {
       const sample = this.samples[this.hoverIndex];
       const x = padL + (sample.distanceKm / distMax) * plotW;
       ctx.strokeStyle = "rgba(125, 222, 200, 0.9)";
@@ -249,14 +316,24 @@ export class TransectPanel {
       ctx.lineTo(x, botY + botH);
       ctx.stroke();
     }
+    ctx.restore();
   }
 
-  private drawFrame(x: number, y: number, w: number, h: number, title: string, top: string, bottom: string): void {
-    const { ctx } = this;
+  private drawFrame(
+    ctx: CanvasRenderingContext2D,
+    chartH: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    title: string,
+    top: string,
+    bottom: string,
+  ): void {
     ctx.strokeStyle = "rgba(164,196,214,0.28)";
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = "#d5e4ef";
-    ctx.font = `${Math.max(11, this.canvas.height * 0.038)}px ui-monospace, monospace`;
+    ctx.font = `${Math.max(11, chartH * 0.038)}px ui-monospace, monospace`;
     ctx.fillText(title, x, y - 5);
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText(top, 6, y + 10);
