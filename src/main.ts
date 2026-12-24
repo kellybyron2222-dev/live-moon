@@ -19,8 +19,21 @@ import {
 import { summarizeDsnXml } from "./dsn";
 import { filterProvenanceCards, renderProvenanceDrawer } from "./provenance";
 import { layerLegendRows } from "./geophysics/interior";
+import { loadTransectRasters } from "./geophysics/rasters";
+import {
+  DEFAULT_TRANSECT_SAMPLES,
+  greatCircleDistanceKm,
+  interpolateGreatCircle,
+  masconPeak,
+  presetById,
+  sampleTransect,
+  type LatLon,
+  type TransectPresetId,
+  type TransectSample,
+} from "./geophysics/transect";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView, type DockMode } from "./seismogram";
+import { TransectPanel } from "./ui/transectPanel";
 import type {
   CreditsFile,
   DsnConfig,
@@ -40,6 +53,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#moon-canvas")!;
 const labels = document.querySelector<HTMLElement>("#labels")!;
 const scene = new MoonScene(canvas, labels);
 const seismogram = new SeismogramView(document.querySelector<HTMLCanvasElement>("#seismogram")!);
+const transectPanel = new TransectPanel(document.querySelector<HTMLElement>("#transect-panel")!);
 const audio = new ReplayAudio();
 
 let catalog: EventCatalog = {
@@ -79,6 +93,16 @@ let tourActive = false;
 let dsnTimer = 0;
 let dockMode: DockMode = "waveform";
 let raysOn = true;
+let transectId: TransectPresetId | "custom" | null = null;
+let transectStart: LatLon | null = null;
+let transectEnd: LatLon | null = null;
+let transectSamples: TransectSample[] = [];
+let transectDrawArmed = false;
+let transectDrawFirst: LatLon | null = null;
+let transectCollapsed = false;
+let librationOpen = false;
+let shareToastTimer = 0;
+let pointerDownAt: { x: number; y: number } | null = null;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -93,12 +117,18 @@ function currentShareUrl(): string {
   const layer = document.querySelector<HTMLButtonElement>("#layer-switch button.active")?.dataset.layer;
   if (layer && layer !== "optical") url.searchParams.set("layer", layer);
   const cut = Number(($("cutaway") as HTMLInputElement).value);
-  if (cut > 0) url.searchParams.set("cutaway", cut.toFixed(2));
+  if (cut > 0) url.searchParams.set("cutaway", cut >= 0.995 ? "1" : cut.toFixed(2));
   if (!live) url.searchParams.set("t", currentTime.toISOString());
   if (radarPanelMode === "kaguya" && kaguyaOn) url.searchParams.set("kaguya", "1");
   else if (radarOn) url.searchParams.set("radar", "1");
   else if (kaguyaOn) url.searchParams.set("kaguya", "1");
   if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
+  if (dockMode === "spectrogram" || dockMode === "moveout") url.searchParams.set("view", dockMode);
+  if (transectId) url.searchParams.set("transect", transectId);
+  if (transectId === "custom" && transectStart && transectEnd) {
+    url.searchParams.set("a", `${transectStart.lat.toFixed(3)},${transectStart.lon.toFixed(3)}`);
+    url.searchParams.set("b", `${transectEnd.lat.toFixed(3)},${transectEnd.lon.toFixed(3)}`);
+  }
   return url.toString();
 }
 
@@ -157,6 +187,110 @@ function setDockMode(mode: DockMode): void {
   }
   seismogram.resize();
   if (mode === "spectrogram") void refreshSpectrogram();
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function renderLibrationPanel(state = computeLunarState(currentTime)): void {
+  setText("libration-phase", `${state.phaseName} · ${(state.phaseFraction * 100).toFixed(1)}% lit`);
+  $("libration-kv").innerHTML = `
+    <dt>Illuminated</dt><dd>${(state.phaseFraction * 100).toFixed(1)}%</dd>
+    <dt>Phase</dt><dd>${state.phaseName}</dd>
+    <dt>Libration lon</dt><dd>${state.librationLon.toFixed(2)}°</dd>
+    <dt>Libration lat</dt><dd>${state.librationLat.toFixed(2)}°</dd>
+    <dt>Earth–Moon</dt><dd>${state.distanceKm.toFixed(0)} km</dd>
+    <dt>Sub-solar</dt><dd>${formatLat(state.subSolarLat)} ${formatLon(state.subSolarLon)}</dd>
+    <dt>Sub-Earth</dt><dd>${formatLat(state.subEarthLat)} ${formatLon(state.subEarthLon)}</dd>
+  `;
+}
+
+function setLibrationOpen(open: boolean): void {
+  librationOpen = open;
+  $("libration-panel").hidden = !open;
+  $("badge-live").setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) renderLibrationPanel();
+}
+
+function showShareToast(message: string): void {
+  const toast = $("share-toast");
+  toast.hidden = false;
+  toast.textContent = message;
+  window.clearTimeout(shareToastTimer);
+  shareToastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 1600);
+}
+
+function setTransectChrome(open: boolean): void {
+  document.body.classList.toggle("transect-docked", open && !transectCollapsed);
+  $("transect-chip").hidden = !(open && transectCollapsed);
+  if (!open) {
+    $("transect-panel").hidden = true;
+    $("transect-chip").hidden = true;
+    document.body.classList.remove("transect-docked");
+  }
+}
+
+function parseLatLonPair(value: string | null): LatLon | null {
+  if (!value) return null;
+  const [latS, lonS] = value.split(",");
+  const lat = Number(latS);
+  const lon = Number(lonS);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon };
+}
+
+async function applyTransect(
+  id: TransectPresetId | "custom",
+  start: LatLon,
+  end: LatLon,
+  fly: boolean,
+): Promise<void> {
+  await loadTransectRasters();
+  const samples = sampleTransect(start, end, DEFAULT_TRANSECT_SAMPLES);
+  transectId = id;
+  transectStart = start;
+  transectEnd = end;
+  transectSamples = samples;
+  transectDrawArmed = false;
+  transectDrawFirst = null;
+  $("btn-draw-transect").classList.remove("active");
+  const preset = id === "custom" ? null : presetById(id);
+  const lengthKm = greatCircleDistanceKm(start, end);
+  const peak = masconPeak(samples);
+  const title = preset?.name ?? "Custom transect";
+  const note =
+    `${preset?.summary ?? "User-drawn great-circle profile."} ` +
+    `Length ${lengthKm.toFixed(0)} km. Sampled from LOLA RG8, GRAIL Bouguer L600, and Wieczorek Model 1 crust. ` +
+    (peak ? `Mascon peak ${peak.bouguerMgal.toFixed(0)} mGal at ${peak.distanceKm.toFixed(0)} km.` : "");
+  transectCollapsed = false;
+  transectPanel.setProfile(title, samples, note);
+  setTransectChrome(true);
+  scene.setTransect(samples, start, end);
+  for (const btn of $("transect-presets").querySelectorAll("button")) {
+    btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.transect === id);
+  }
+  if (fly) {
+    setFollowEarth(false);
+    const mid = interpolateGreatCircle(start, end, 0.5);
+    scene.flyToTransect(start, end, mid, lengthKm);
+  }
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function clearTransect(): void {
+  transectId = null;
+  transectStart = null;
+  transectEnd = null;
+  transectSamples = [];
+  transectDrawArmed = false;
+  transectDrawFirst = null;
+  transectCollapsed = false;
+  transectPanel.clear();
+  scene.clearTransect();
+  setTransectChrome(false);
+  $("btn-draw-transect").classList.remove("active");
+  for (const btn of $("transect-presets").querySelectorAll("button")) btn.classList.remove("active");
+  history.replaceState(null, "", currentShareUrl());
 }
 
 async function decodeHistoricAudio(trace: TraceFile): Promise<{ samples: Float32Array; sampleRateHz: number } | null> {
@@ -279,6 +413,7 @@ function updateAstroHud(): void {
     <dt>Distance</dt><dd>${state.distanceKm.toFixed(0)} km</dd>
     <dt>Textures</dt><dd>${scene.textureNote}</dd>
   `;
+  if (librationOpen) renderLibrationPanel(state);
   setBadge(
     "badge-live",
     live ? "Live" : "Scrubbed",
@@ -741,6 +876,7 @@ function bindUi(): void {
     const mode = btn?.dataset.dock as DockMode | undefined;
     if (mode !== "waveform" && mode !== "spectrogram" && mode !== "moveout") return;
     setDockMode(mode);
+    history.replaceState(null, "", currentShareUrl());
   });
   $("toggle-craft").addEventListener("change", (ev) => {
     scene.setSpacecraftVisible((ev.target as HTMLInputElement).checked);
@@ -817,11 +953,48 @@ function bindUi(): void {
     const link = currentShareUrl();
     try {
       await navigator.clipboard.writeText(link);
-      setText("btn-share", "Copied");
-      setTimeout(() => setText("btn-share", "Copy link"), 1200);
+      showShareToast("Share link copied");
     } catch {
       window.prompt("Share link", link);
     }
+  });
+  $("badge-live").addEventListener("click", () => setLibrationOpen(!librationOpen));
+  $("btn-libration").addEventListener("click", () => setLibrationOpen(!librationOpen));
+  $("btn-libration-close").addEventListener("click", () => setLibrationOpen(false));
+  $("transect-presets").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    const id = btn?.dataset.transect as TransectPresetId | undefined;
+    const preset = id ? presetById(id) : null;
+    if (!preset) return;
+    void applyTransect(preset.id, preset.start, preset.end, true);
+    if (isMobileLayout()) setLayersOpen(false);
+  });
+  $("btn-draw-transect").addEventListener("click", () => {
+    transectDrawArmed = !transectDrawArmed;
+    transectDrawFirst = null;
+    $("btn-draw-transect").classList.toggle("active", transectDrawArmed);
+    setText(
+      "transect-draw-hint",
+      transectDrawArmed
+        ? "Click point A on the Moon, then point B."
+        : "Historic LOLA + GRAIL profiles. Draw Transect, then click two points on the Moon.",
+    );
+  });
+  $("btn-clear-transect").addEventListener("click", () => clearTransect());
+  $("btn-transect-collapse").addEventListener("click", () => {
+    transectCollapsed = true;
+    transectPanel.setCollapsed(true);
+    setTransectChrome(true);
+  });
+  $("transect-chip").addEventListener("click", () => {
+    transectCollapsed = false;
+    transectPanel.setCollapsed(false);
+    setTransectChrome(true);
+  });
+  $("btn-transect-close").addEventListener("click", () => clearTransect());
+  transectPanel.setHoverHandler((hover) => {
+    if (!hover) scene.setTransectHover(null, null);
+    else scene.setTransectHover(hover.sample.lat, hover.sample.lon);
   });
   for (const toggle of document.querySelectorAll<HTMLButtonElement>(".panel-toggle")) {
     toggle.addEventListener("click", () => {
@@ -829,11 +1002,28 @@ function bindUi(): void {
       panel?.classList.toggle("collapsed");
     });
   }
-  canvas.addEventListener("pointerdown", () => {
+  canvas.addEventListener("pointerdown", (ev) => {
+    pointerDownAt = { x: ev.clientX, y: ev.clientY };
     setFollowEarth(false);
   });
   canvas.addEventListener("click", (ev) => {
+    const dragged =
+      pointerDownAt != null && Math.hypot(ev.clientX - pointerDownAt.x, ev.clientY - pointerDownAt.y) > 6;
+    pointerDownAt = null;
     const pick = scene.pick(ev.clientX, ev.clientY, canvas);
+    if (transectDrawArmed && !dragged) {
+      const ll = scene.pickLatLon(ev.clientX, ev.clientY, canvas);
+      if (!ll) return;
+      if (!transectDrawFirst) {
+        transectDrawFirst = ll;
+        setText("transect-draw-hint", `A ${formatLat(ll.lat)} ${formatLon(ll.lon)}. Click point B.`);
+        $("inspect").textContent = `Transect A: ${formatLat(ll.lat)} ${formatLon(ll.lon)}`;
+        return;
+      }
+      void applyTransect("custom", transectDrawFirst, ll, true);
+      setText("transect-draw-hint", "Historic LOLA + GRAIL profiles. Draw Transect, then click two points on the Moon.");
+      return;
+    }
     if (!pick) return;
     $("inspect").textContent = `${pick.label}: ${pick.detail}`;
     if (pick.kind === "event") {
@@ -848,6 +1038,7 @@ function bindUi(): void {
   window.addEventListener("resize", () => {
     scene.resize();
     seismogram.resize();
+    transectPanel.resize();
   });
 }
 
@@ -860,8 +1051,9 @@ async function applyQuery(): Promise<void> {
   }
   const cut = q.get("cutaway");
   if (cut) {
-    ($("cutaway") as HTMLInputElement).value = cut;
-    scene.setCutaway(Number(cut));
+    const amount = cut === "1" || cut === "true" ? 1 : Number(cut);
+    ($("cutaway") as HTMLInputElement).value = String(amount);
+    scene.setCutaway(amount);
     renderInteriorLegend();
   }
   const t = q.get("t");
@@ -876,7 +1068,7 @@ async function applyQuery(): Promise<void> {
     const event = catalog.events.find((e) => e.id === resolved);
     if (event) await selectEvent(event, true);
   }
-  const dock = q.get("dock") as DockMode | null;
+  const dock = (q.get("view") ?? q.get("dock")) as DockMode | null;
   if (dock === "spectrogram" || dock === "moveout" || dock === "waveform") setDockMode(dock);
   if (q.get("play") === "1") void playSelected();
   if (q.get("radar") === "1") await setRadarVisible(true, true);
@@ -888,6 +1080,15 @@ async function applyQuery(): Promise<void> {
   if (tourId) {
     const idx = resolveTourIndex(tourId);
     if (idx >= 0) await applyTourStop(idx);
+  }
+  const transectQ = q.get("transect");
+  if (transectQ === "imbrium" || transectQ === "orientale" || transectQ === "spa" || transectQ === "dichotomy") {
+    const preset = presetById(transectQ);
+    if (preset) await applyTransect(preset.id, preset.start, preset.end, true);
+  } else if (transectQ === "custom") {
+    const a = parseLatLonPair(q.get("a"));
+    const b = parseLatLonPair(q.get("b"));
+    if (a && b) await applyTransect("custom", a, b, true);
   }
 }
 
@@ -968,6 +1169,9 @@ async function boot(): Promise<void> {
     radarCollapsed: () => radarPanelCollapsed,
     radarScreen: () => scene.radarScreenState(),
     tour: () => (tourActive ? tour[tourIndex]?.id ?? null : null),
+    transect: () => transectId,
+    transectSamples: () => transectSamples.length,
+    librationOpen: () => librationOpen,
   };
 }
 

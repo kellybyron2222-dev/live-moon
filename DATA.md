@@ -13,7 +13,7 @@ Scene axes are in `src/coords.ts`. Moon-fixed MOON_ME is Z-up kilometres; the re
 | `textures/ldem_4_8bit_preview.webp` | 8-bit preview of the same DEM |
 | `textures/meta.json` | UV convention, decode formula, spot checks |
 
-The globe shader decodes the RG8 map. Display relief is exaggerated ×6 so craters stay readable; the decode itself is the LOLA formula.
+The globe shader decodes the RG8 map. Display relief is exaggerated ×6 so craters stay readable; the decode itself is the LOLA formula. Geophysical transects bilinear-sample the same RG8 grid.
 
 ## `events.json`
 
@@ -44,6 +44,8 @@ The player draws the trace against `t_offsets_s` and plays the Opus file, fallin
 | `gravity/grail_crust_thickness_m1_legend.png` | Crust colorbar |
 | `gravity/grail_crust_thickness_m1_u8.png` | Thickness index: `km = idx / 255 * 70` |
 | `gravity/meta.json` | Colorbar stops, sources, spot checks |
+
+Transect Bouguer values are inverted from `grail_bouguer_l600.webp` with the metadata colorbar (−750 to +750 mGal). Crust / Moho depth is read from `grail_crust_thickness_m1_u8.png` (`km = idx / 255 * 70`).
 
 ## `ephem/spacecraft.json`
 
