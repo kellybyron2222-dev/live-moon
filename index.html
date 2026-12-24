@@ -28,16 +28,27 @@
           <h1>Live Moon Model</h1>
         </div>
         <div class="badges" id="badges">
-          <span class="badge live" id="badge-live"><span class="badge-short">Live</span><span class="badge-long">Live · astronomy-engine</span></span>
+          <button type="button" class="badge live" id="badge-live" aria-expanded="false" aria-controls="libration-panel"><span class="badge-short">Live</span><span class="badge-long">Live · astronomy-engine</span></button>
           <span class="badge near" id="badge-ephem"><span class="badge-short">Near-live</span><span class="badge-long">Near-live · ephemeris</span></span>
           <span class="badge hist"><span class="badge-short">Historic</span><span class="badge-long">Historic · Apollo / GRAIL / radar</span></span>
         </div>
         <div class="top-actions">
           <button type="button" id="btn-audit">Audit &amp; Provenance</button>
           <button type="button" id="btn-credits">Credits</button>
-          <button type="button" id="btn-share">Copy link</button>
+          <button type="button" id="btn-libration">Astronomy</button>
+          <button type="button" id="btn-share">Share Link</button>
         </div>
       </header>
+
+      <aside class="libration-panel" id="libration-panel" hidden>
+        <div class="radar-head">
+          <div class="player-kicker">Live · astronomy-engine</div>
+          <button type="button" id="btn-libration-close" aria-label="Close astronomy readout">×</button>
+        </div>
+        <strong id="libration-phase">—</strong>
+        <dl class="kv" id="libration-kv"></dl>
+      </aside>
+      <div class="share-toast" id="share-toast" hidden>Link copied</div>
 
       <nav class="mobile-bar" id="mobile-bar" aria-label="Mobile panels">
         <button type="button" id="btn-mobile-layers">Layers</button>
@@ -93,6 +104,19 @@
           </label>
           <p class="hint">Weber et al. (2011) / Garcia et al. (2011) layers: crust, upper and lower mantle, partial-melt boundary, fluid outer core, solid inner core. Deep moonquake nests sit near 700–1200 km.</p>
           <div class="interior-legend" id="interior-legend" hidden></div>
+
+          <h2>Geophysics transect</h2>
+          <div class="stack" id="transect-presets">
+            <button type="button" data-transect="imbrium">Mare Imbrium Mascon</button>
+            <button type="button" data-transect="orientale">Orientale Multi-Ring Basin</button>
+            <button type="button" data-transect="spa">South Pole–Aitken Basin</button>
+            <button type="button" data-transect="dichotomy">Nearside–Farside Dichotomy</button>
+          </div>
+          <div class="row">
+            <button type="button" id="btn-draw-transect">Draw Transect</button>
+            <button type="button" id="btn-clear-transect">Clear</button>
+          </div>
+          <p class="hint" id="transect-draw-hint">Historic LOLA + GRAIL profiles. Draw Transect, then click two points on the Moon.</p>
 
           <h2>Overlays</h2>
           <label class="check"><input type="checkbox" id="toggle-rays" checked /> Seismic Ray Paths</label>
@@ -165,6 +189,25 @@
         </div>
       </section>
       <button type="button" class="radar-chip" id="radar-chip" hidden>Radargram</button>
+
+      <section class="transect-panel" id="transect-panel" hidden>
+        <div class="radar-head">
+          <div>
+            <div class="player-kicker">Historic · LOLA + GRAIL</div>
+            <strong id="transect-title">Geophysical Profile</strong>
+          </div>
+          <div class="radar-head-actions">
+            <button type="button" id="btn-transect-collapse" aria-label="Collapse geophysical profile">–</button>
+            <button type="button" id="btn-transect-close" aria-label="Close geophysical profile">×</button>
+          </div>
+        </div>
+        <div class="transect-body" id="transect-body">
+          <canvas id="transect-chart"></canvas>
+          <p class="hint" id="transect-hover">Hover the profile to read distance, lat/lon, elevation, Bouguer, and Moho depth.</p>
+          <p class="hint" id="transect-note"></p>
+        </div>
+      </section>
+      <button type="button" class="transect-chip" id="transect-chip" hidden>Geophysical Profile</button>
 
       <section class="player" id="player">
         <div class="player-head">

@@ -40,6 +40,7 @@ button.active, button:hover { border-color: var(--accent); color: white; }
 .map-label.craft { color: #f0c36a; }
 .map-label.nest { color: #e7b0ea; }
 .map-label.radar { color: #9fe8ff; max-width: min(240px, 46vw); white-space: normal; }
+.map-label.transect { color: #f0c36a; font-weight: 700; }
 .map-label.interior { color: #f4e2c4; font-size: 10px; max-width: 280px; white-space: normal; }
 .badge-short { display: none; }
 .mobile-bar { display: none; }
@@ -55,7 +56,8 @@ button.active, button:hover { border-color: var(--accent); color: white; }
 .brand-kicker { display: block; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-size: 0.68rem; }
 h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 .badges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.badge { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.55rem; }
+.badge { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.55rem; background: transparent; }
+button.badge { cursor: pointer; }
 .badge.live { color: var(--live); }
 .badge.near { color: var(--near); }
 .badge.hist { color: var(--hist); }
@@ -127,6 +129,36 @@ body.radar-docked .panel.right {
 .radar-switch button { font-size: 0.7rem; padding: 0.22rem 0.5rem; }
 .radar-panel img { width: 100%; height: auto; max-height: 160px; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
 .radar-panel .hint { font-size: 0.72rem; margin: 0.3rem 0 0; }
+
+.libration-panel {
+  position: absolute; top: 4.4rem; right: 21.6rem; z-index: 7;
+  width: min(260px, calc(100vw - 24rem));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 0.55rem 0.7rem 0.65rem;
+}
+.libration-panel strong { display: block; margin: 0.25rem 0 0.4rem; }
+.share-toast {
+  position: absolute; top: 4.4rem; left: 50%; transform: translateX(-50%);
+  z-index: 9; background: #123028; color: #d9fff4; border: 1px solid var(--live);
+  border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.8rem;
+}
+.transect-panel {
+  position: absolute; left: 0.75rem; bottom: 11.55rem; z-index: 6;
+  width: min(360px, calc(50vw - 1.5rem));
+  max-height: 200px;
+  overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 0.4rem 0.55rem 0.35rem;
+}
+.transect-panel.collapsed { display: none; }
+.transect-panel canvas { width: 100%; height: 128px; display: block; border-radius: 8px; background: #070b10; }
+.transect-panel .hint { font-size: 0.7rem; margin: 0.2rem 0 0; }
+.transect-chip {
+  position: absolute; left: 0.75rem; bottom: 11.55rem; z-index: 6; font-size: 0.74rem;
+}
+body.transect-docked .panel.left {
+  bottom: calc(11.55rem + 200px + 0.4rem);
+}
 
 .player {
   position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.7rem;
@@ -252,6 +284,18 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     max-height: 22vh;
   }
   .radar-chip { right: 0.6rem; bottom: 15.3rem; }
+  .libration-panel { top: 7.4rem; right: 0.6rem; left: 0.6rem; width: auto; }
+  .transect-panel {
+    left: 0.6rem; right: 0.6rem; bottom: 12.55rem;
+    width: auto; max-height: 20vh;
+  }
+  .transect-panel canvas { height: 118px; }
+  .transect-chip { left: 0.6rem; bottom: 12.55rem; }
+  body.transect-docked .panel.left { bottom: 15.2rem; }
+  body.transect-docked .mobile-bar { bottom: calc(12.55rem + 20vh + 0.3rem); }
+  body.transect-docked .radar-panel,
+  body.transect-docked .radar-chip { bottom: calc(12.55rem + 20vh + 0.3rem); }
+  .share-toast { top: 7.2rem; }
   body.radar-docked .panel.right { bottom: 0; }
   .interior-hud { left: 0.6rem; top: 7.6rem; width: calc(100vw - 1.2rem); }
   .audit-dialog { width: calc(100vw - 0.8rem); max-height: 86vh; }

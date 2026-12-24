@@ -92,6 +92,9 @@ export class MoonScene {
   private wave: THREE.Object3D | null = null;
   private radarGroup = new THREE.Group();
   private kaguyaGroup = new THREE.Group();
+  private transectGroup = new THREE.Group();
+  private transectHover: THREE.Mesh | null = null;
+  private transectLabelAt: { a: THREE.Vector3; b: THREE.Vector3 } | null = null;
   private labelRoot: HTMLElement;
   private labelNodes = new Map<string, HTMLElement>();
   private craftViews: CraftView[] = [];
@@ -147,6 +150,7 @@ export class MoonScene {
       this.rayGroup,
       this.radarGroup,
       this.kaguyaGroup,
+      this.transectGroup,
     );
 
     const color = makeProceduralAlbedo();
@@ -653,6 +657,104 @@ export class MoonScene {
     this.startFly(dir.multiplyScalar(distance), new THREE.Vector3(0, 0, 0));
   }
 
+  setTransect(
+    samples: Array<{ lat: number; lon: number }>,
+    start: { lat: number; lon: number },
+    end: { lat: number; lon: number },
+  ): void {
+    this.clearTransect();
+    if (samples.length < 2) return;
+    const pts = samples.map((sample) => latLonToScene(sample.lat, sample.lon, SCENE_RADIUS * 1.02));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const glow = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, Math.max(64, pts.length), 0.016, 8, false),
+      new THREE.MeshBasicMaterial({
+        color: 0x7ddec8,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    glow.renderOrder = 5;
+    const core = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, Math.max(64, pts.length), 0.007, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xe9fff8 }),
+    );
+    core.renderOrder = 6;
+    this.transectGroup.add(glow, core);
+
+    const makeEnd = (lat: number, lon: number, color: number) => {
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 14, 14),
+        new THREE.MeshBasicMaterial({ color }),
+      );
+      marker.position.copy(latLonToScene(lat, lon, SCENE_RADIUS * 1.03));
+      this.transectGroup.add(marker);
+      return marker.position.clone();
+    };
+    const a = makeEnd(start.lat, start.lon, 0xf0c36a);
+    const b = makeEnd(end.lat, end.lon, 0xff8d6a);
+    this.transectHover = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x9fe8ff }),
+    );
+    this.transectHover.visible = false;
+    this.transectGroup.add(this.transectHover);
+    this.transectLabelAt = { a, b };
+    this.ensureLabel("transect-a", "A", "transect");
+    this.ensureLabel("transect-b", "B", "transect");
+    this.transectGroup.visible = true;
+  }
+
+  setTransectHover(lat: number | null, lon: number | null): void {
+    if (!this.transectHover) return;
+    if (lat == null || lon == null) {
+      this.transectHover.visible = false;
+      return;
+    }
+    this.transectHover.position.copy(latLonToScene(lat, lon, SCENE_RADIUS * 1.035));
+    this.transectHover.visible = true;
+  }
+
+  clearTransect(): void {
+    this.transectGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const mat = mesh.material as THREE.Material | undefined;
+      mat?.dispose();
+    });
+    this.transectGroup.clear();
+    this.transectHover = null;
+    this.transectLabelAt = null;
+    for (const id of ["transect-a", "transect-b"]) {
+      const label = this.labelNodes.get(id);
+      if (label) label.style.display = "none";
+    }
+  }
+
+  flyToTransect(
+    start: { lat: number; lon: number },
+    end: { lat: number; lon: number },
+    mid: { lat: number; lon: number },
+    lengthKm: number,
+  ): void {
+    const a = latLonToScene(start.lat, start.lon, 1).normalize();
+    const b = latLonToScene(end.lat, end.lon, 1).normalize();
+    const m = latLonToScene(mid.lat, mid.lon, 1).normalize();
+    const along = b.clone().sub(a);
+    if (along.lengthSq() < 1e-8) along.copy(m);
+    along.normalize();
+    const side = new THREE.Vector3().crossVectors(m, along).normalize();
+    const distance = THREE.MathUtils.clamp(2.35 + lengthKm / 2200, 2.55, 4.8);
+    const cameraPos = m
+      .clone()
+      .multiplyScalar(0.96)
+      .addScaledVector(side, 0.12)
+      .normalize()
+      .multiplyScalar(distance);
+    this.startFly(cameraPos, new THREE.Vector3(0, 0, 0));
+  }
+
   flyToRadar(section: RadarSection): void {
     const mid =
       this.radarFenceMid ??
@@ -923,6 +1025,16 @@ export class MoonScene {
       new THREE.MeshBasicMaterial({ color: 0xffc14d }),
     );
     this.scene.add(this.wave);
+  }
+
+  pickLatLon(clientX: number, clientY: number, canvas: HTMLCanvasElement): { lat: number; lon: number } | null {
+    const rect = canvas.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const moonHit = this.raycaster.intersectObject(this.moon, false)[0];
+    if (!moonHit) return null;
+    return sceneToLatLon(moonHit.point);
   }
 
   pick(clientX: number, clientY: number, canvas: HTMLCanvasElement): ScenePick | null {
@@ -1214,6 +1326,10 @@ export class MoonScene {
     for (const item of this.interiorLabels) {
       project(item.at, this.labelNodes.get(item.id), false, true);
     }
+    if (this.transectLabelAt) {
+      project(this.transectLabelAt.a, this.labelNodes.get("transect-a"), this.transectGroup.visible);
+      project(this.transectLabelAt.b, this.labelNodes.get("transect-b"), this.transectGroup.visible);
+    }
   }
 }
 
@@ -1241,6 +1357,21 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   if (chip && !chip.hidden) {
     const box = chip.getBoundingClientRect();
     right = Math.min(right, box.left - 6);
+  }
+  const transect = document.getElementById("transect-panel");
+  if (transect && !transect.hidden && !transect.classList.contains("collapsed")) {
+    const box = transect.getBoundingClientRect();
+    bottom = Math.min(bottom, box.top - 6);
+  }
+  const transectChip = document.getElementById("transect-chip");
+  if (transectChip && !transectChip.hidden) {
+    const box = transectChip.getBoundingClientRect();
+    bottom = Math.min(bottom, box.top - 6);
+  }
+  const libration = document.getElementById("libration-panel");
+  if (libration && !libration.hidden) {
+    const box = libration.getBoundingClientRect();
+    if (box.left > w * 0.4) right = Math.min(right, box.left - 6);
   }
   const leftPanel = document.getElementById("panel-left");
   if (leftPanel && getComputedStyle(leftPanel).display !== "none") {
