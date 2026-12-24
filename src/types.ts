@@ -166,6 +166,85 @@ export interface KaguyaTrack {
   track: RadarTrackPoint[];
 }
 
+export type RadarPanelMode = "ce4" | "kaguya" | "ce3" | "ce5";
+
+export interface Ce3Lpr {
+  id: "ce3_lpr";
+  name: string;
+  dataset: string;
+  attribution: string;
+  caveat: string;
+  status: string;
+  lat: number;
+  lon: number;
+  distanceMinM: number;
+  distanceMaxM: number;
+  elevationMinM: number;
+  elevationMaxM: number;
+  nTraces: number;
+  apparentDepthMinM: number;
+  apparentDepthMaxM: number;
+  panel: string;
+  annotated: string;
+  track: RadarTrackPoint[];
+}
+
+export interface Ce5Lrpr {
+  id: "ce5_lrpr";
+  name: string;
+  dataset: string;
+  attribution: string;
+  caveat: string;
+  status: string;
+  geometry: string;
+  lat: number;
+  lon: number;
+  startUtc: string;
+  stopUtc: string;
+  nTraces: number;
+  nAntennas: number;
+  sampleIntervalPs: number;
+  panel: string;
+  annotated: string;
+}
+
+export type IlsaClass = "Rover movement" | "Payload" | "Uncorrelated";
+
+export interface IlsaJohnRecord {
+  eventId: string;
+  event: string;
+  durationS: string;
+  classification: IlsaClass;
+  utc: string;
+  crossCheck: string;
+}
+
+export interface IlsaCatalogEvent {
+  eventId: string;
+  timeUtc: string;
+  cls: string;
+  classification: IlsaClass;
+  durationS: number | null;
+  verdict: string;
+  inJohnTable1: boolean;
+}
+
+export interface IlsaCatalog {
+  id: "ilsa_catalog";
+  dataset: string;
+  status: string;
+  site: string;
+  lat: number;
+  lon: number;
+  waveformsIncluded: boolean;
+  waveformReason: string;
+  johnCitation: string;
+  johnNote: string;
+  crossCheckNote: string;
+  johnRecords: IlsaJohnRecord[];
+  events: IlsaCatalogEvent[];
+}
+
 export interface KaguyaLrs {
   id: "kaguya_lrs";
   name: string;

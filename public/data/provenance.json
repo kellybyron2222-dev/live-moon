@@ -1,6 +1,6 @@
 {
  "schema": "live-moon/provenance/v1",
- "generated_utc": "2026-12-24T00:23:12Z",
+ "generated_utc": "2026-12-24T18:10:00Z",
  "generator": "pipeline/16_build_provenance.py",
  "purpose": "Full auditability of every dataset: origin, sources, retrieval, checksums, processing, verification and caveats (requested by Byron Kelly; post-MVP feature).",
  "checksum_policy": {
@@ -1738,7 +1738,7 @@
    "id": "lunar_landing_sites",
    "name": "Verified lunar landing sites and upcoming geophysics mission pins",
    "status": "historic",
-   "agency_and_citation": "NASA NSSDCA Table of Anthropogenic Impacts and Spacecraft on the Moon (David R. Williams); Apollo LM coordinates from LROC / Wagner et al. 2017 as tabulated by NSSDCA lunar_sites.html. Artemis III candidate regions: NASA HQ, 28 Oct 2024. FSS Schr\u00f6dinger planning coordinate from published FSS landing-site studies.",
+   "agency_and_citation": "NASA NSSDCA Table of Anthropogenic Impacts and Spacecraft on the Moon (David R. Williams); Apollo LM coordinates from LROC / Wagner et al. 2017 as tabulated by NSSDCA lunar_sites.html. Artemis III candidate regions: NASA HQ, 28 Oct 2024. FSS Schrödinger planning coordinate from published FSS landing-site studies.",
    "source_urls": [
     "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
     "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html",
@@ -1771,8 +1771,186 @@
    "caveats": [
     "Pins are published coordinates, typically ~0.001 deg (~30 m) for LROC-imaged landers; Artemis III and FSS pins are planning/candidate locations.",
     "Chang'e-4 notes mention Yutu-2 500 MHz LPR; the shipped globe radar curtain is the processed 60 MHz low-frequency section.",
-    "No seismometer is operating on the Moon. Chandrayaan-3 ILSA data are not shipped (restricted / HTTP 403).",
-    "FSS delivery lander is TBD after the 2026 Draper CLPS contract change; the pin is a Schr\u00f6dinger Basin planning coordinate."
+    "No seismometer is operating on the Moon. Chandrayaan-3 ILSA catalog metadata are shipped; raw waveforms remain restricted / HTTP 403.",
+    "FSS delivery lander is TBD after the 2026 Draper CLPS contract change; the pin is a Schrödinger Basin planning coordinate."
+   ]
+  },
+  {
+   "id": "change3_lpr_radar",
+   "name": "Chang'e-3 Yutu lunar penetrating radar, channel 2B (500 MHz) radargram, Mare Imbrium N105–N208",
+   "status": "historic",
+   "agency_and_citation": "LPR data: CNSA / CLEP Ground Research and Application System. Processed channel 2B radargram, distance, and elevation: Ding, C. Y., Xiao, Z., Su, Y., Cui, J. (2019), A rocky hill on the continuous ejecta of Ziwei crater revealed by the Chang'e-3 mission, Earth and Planetary Physics 4(1), 1–6, doi:10.26464/epp2020016. Dataset: Zenodo DOI 10.5281/zenodo.3706705, CC-BY-4.0.",
+   "source_urls": [
+    "https://zenodo.org/records/3706705",
+    "https://doi.org/10.5281/zenodo.3706705",
+    "https://doi.org/10.26464/epp2020016"
+   ],
+   "retrieved_utc": "2026-12-24T18:00:00Z",
+   "retrieved_note": "Staged verified assets copied from the Sprint 9 bundle. Source MATLAB file data_gpr.mat MD5 437751edc0b4660bde4be580b146848e matches the Zenodo repository checksum.",
+   "raw_files": [
+    {
+     "filename": "data_gpr.mat",
+     "bytes": 23828831,
+     "md5": "437751edc0b4660bde4be580b146848e"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/radar/ce3_lpr.json",
+     "bytes": 30679,
+     "sha256": "9d275e19ab7aa99afab08f53f1871b442a3f58cd7f2b9133789b595f1f63542c"
+    },
+    {
+     "path": "public/data/radar/ce3_lpr_radargram.webp",
+     "bytes": 79616,
+     "sha256": "80f7eaa18fdeb4197bf98efb9f3c4607df0999a3feb778b9348950ba9954465b"
+    },
+    {
+     "path": "public/data/radar/ce3_lpr_radargram_panel.webp",
+     "bytes": 44490,
+     "sha256": "e44053d7e0e2f57107d10a316d20d4fe78d9f1c0f895dea0603e0d5043c5590d"
+    }
+   ],
+   "pipeline_scripts": [
+    "scripts/17_ce3_lpr.py (sha256 095eaaf2229776277ce00dddbeeb00e825e4f8933abdf88b99b2330094203b49)"
+   ],
+   "coordinate_convention": "Landing site 44.12 N, 19.51 W (340.49 E). The MATLAB record has no per-trace latitude/longitude. Horizontal axis is route distance from navigation point N101 (33.289–107.4 m, N105–N208). Vertical axis is two-way travel time; displayed apparent depths assume relative permittivity and are approximate.",
+   "processing_steps": [
+    "Read processed channel 2B radargram data_ch2b [2104 x 1575] plus distance dis and elevation ter_pos from data_gpr.mat",
+    "Instantaneous amplitude (Hilbert envelope) along each trace",
+    "Depth gain: divide each row by the smoothed median envelope of that row",
+    "Horizontal smoothing over 3 traces",
+    "Display stretch: 2nd-99.5th percentile, gamma 0.8, black-to-warm-white palette",
+    "Ship annotated radargram, panel image, and JSON metadata including distance and elevation profiles"
+   ],
+   "verification_checks": [
+    "Zenodo data_gpr.mat MD5 437751edc0b4660bde4be580b146848e matches the repository checksum",
+    "ce3_lpr.json schema live-moon/radar/ce3-lpr/v1; 1575 traces; distance range 33.289–107.4 m",
+    "Shipped SHA-256 values match MANIFEST.json staged_assets for ce3_lpr.json, ce3_lpr_radargram.webp, and ce3_lpr_radargram_panel.webp",
+    "QC: first-arrival sample median 120; first-arrival vs elevation correlation 0.835; nan_count 0"
+   ],
+   "caveats": [
+    "Depths are approximate: the authors' apparent-depth axis uses relative permittivity 1, and a dielectric epsilon_r assumption is required to convert two-way time to real depth.",
+    "No per-trace latitude/longitude is included. The 3D curtain is placed at the Chang'e-3 landing site and follows route distance only.",
+    "Processed radar image. Show as radar image, not confirmed geology.",
+    "Historic Yutu rover survey (December 2013), not live."
+   ]
+  },
+  {
+   "id": "change5_lrpr_radar",
+   "name": "Chang'e-5 Lunar Regolith Penetrating Radar, calibrated PDS4 level 2B, Oceanus Procellarum",
+   "status": "historic",
+   "agency_and_citation": "LRPR data: CNSA / CLEP Ground Research and Application System. Calibrated level 2B product CE5-L_GRAS_LRPR-A_SCI_N_20201201171559_20201201173326_0001_A via GitHub mirror zzkuner/CE-LPR. Cross-verified against the level 01 raw product on Zenodo DOI 10.5281/zenodo.6581890 (same Tx-Rx IDs and identical gain arrays).",
+   "source_urls": [
+    "https://github.com/zzkuner/CE-LPR",
+    "https://zenodo.org/records/6581890",
+    "https://doi.org/10.5281/zenodo.6581890"
+   ],
+   "retrieved_utc": "2026-12-24T18:00:00Z",
+   "retrieved_note": "Staged verified assets copied from the Sprint 9 bundle. Level 2B GitHub copy SHA-256 d42dbc19f0d251a61c315ca53b3775c342838bd6b40a95e79b3979e135d824f3; matching level 01 Zenodo product SHA-256 48a23d1cbafb8d6a77c0c865f00492ab3e7eee9d5e9392c99a9557911c0af8aa.",
+   "raw_files": [
+    {
+     "filename": "CE5-L_GRAS_LRPR-A_SCI_N_20201201171559_20201201173326_0001_A.2B",
+     "bytes": 1625052,
+     "md5": "53a3d75c6952f88d2bf77af0e27d203a"
+    },
+    {
+     "filename": "CE5-L_GRAS_LRPR-A_SCI_N_20201201171559_20201201173326_0001_A.01",
+     "bytes": 833052,
+     "md5": "d0c89605bfb72376f32d36bd48972d8c"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/radar/ce5_lrpr.json",
+     "bytes": 11548,
+     "sha256": "aae989ac169b9d8848d9fb0590f4ea81274104b4627e654ae594cfb35f6ca9b1"
+    },
+    {
+     "path": "public/data/radar/ce5_lrpr_radargram.webp",
+     "bytes": 134128,
+     "sha256": "bf26cee7e93fee0ed74ea7005b44ad49cf397d63002f11066b44b4d0ee8619b3"
+    },
+    {
+     "path": "public/data/radar/ce5_lrpr_radargram_panel.webp",
+     "bytes": 103762,
+     "sha256": "d21bbedb5e8800372f66744fac9216741fe8b5d767a58da4ff3bb5848530813b"
+    }
+   ],
+   "pipeline_scripts": [
+    "scripts/18_ce5_lrpr.py (sha256 d6a7c7846a68ab401efa9698dbb0a9c8ddfb25156331a556a004d9c3f8c61148)"
+   ],
+   "coordinate_convention": "Stationary lander at 43.06 N, 51.92 W (308.08 E). PDS4 label lander_location: latitude 43.101299, longitude_east_deg -51.8372. Horizontal axis is antenna-pair index (12 antennas, 132 Tx-Rx traces), not distance. Vertical axis is two-way travel time from record start; zero-time is not calibrated and no depth axis is shipped.",
+   "processing_steps": [
+    "Read 132 records x 3000 calibrated float32 samples from the level 2B product",
+    "Instantaneous amplitude (Hilbert envelope) along each trace",
+    "Depth gain across the 132 traces",
+    "Display stretch: 2nd-99.5th percentile, gamma 0.8, black-to-warm-white palette",
+    "Horizontal nearest-neighbour upscale x4; displayed samples 0-2650 of 3000",
+    "Cross-check record count, Tx-Rx ID sequence, and gain arrays against Zenodo 6581890 level 01"
+   ],
+   "verification_checks": [
+    "Level 2B vs Zenodo 6581890 level 01: same_record_count true, same_tx_rx_id_sequence true, identical_gain_arrays true",
+    "ce5_lrpr.json schema live-moon/radar/ce5-lrpr/v1; 132 traces; 12 Tx and 12 Rx antennas",
+    "Observation window 2020-12-01T17:15:59.515Z to 2020-12-01T17:33:26.196Z; landing_time 2020-12-01T15:11:12.000Z",
+    "Shipped SHA-256 values match MANIFEST.json staged_assets for ce5_lrpr.json, ce5_lrpr_radargram.webp, and ce5_lrpr_radargram_panel.webp"
+   ],
+   "caveats": [
+    "Stationary 12-antenna array. Columns are antenna pairs versus two-way travel time, not a rover traverse.",
+    "No uncalibrated depth axis is shown. Zero-time / surface sample was not determined.",
+    "Unmigrated common-offset gathers shown side by side. Do not read columns as a spatial profile.",
+    "PDS4 label altitude is negative and its reference is unstated; it is not used as elevation.",
+    "Historic lander-mounted radar (December 2020), not live."
+   ]
+  },
+  {
+   "id": "chandrayaan3_ilsa_catalog",
+   "name": "Chandrayaan-3 ILSA event catalog metadata (Shiv Shakti Point, 2023)",
+   "status": "historic",
+   "agency_and_citation": "ISRO Chandrayaan-3 Instrument for Lunar Seismic Activity (ILSA) at Shiv Shakti Point. Catalog metadata: 236-entry transcription of ISRO's event list (GitHub Deveshu04/ILSA-Chandrayaan-3-Seismic-Events, MIT) plus John et al. (2024), Icarus 424, 116285, Table 1 (9 selected records). Raw ILSA waveforms remain behind ISRO PRADAN registration.",
+   "source_urls": [
+    "https://github.com/Deveshu04/ILSA-Chandrayaan-3-Seismic-Events",
+    "https://doi.org/10.1016/j.icarus.2024.116285",
+    "https://pradan.issdc.gov.in/ch3/"
+   ],
+   "retrieved_utc": "2026-12-24T18:00:00Z",
+   "retrieved_note": "Staged verified catalog JSON copied from the Sprint 9 bundle. Source CSV SHA-256 40376ca57e24df27b53b36be306967fff5e5bfdb899413b406662793a5472e68. John et al. 2024 paper SHA-256 bd9915ce86f962df9e42ab4efd2ecebcf2bfcc687eb4f2a8c7a4517bb8966c37.",
+   "raw_files": [
+    {
+     "filename": "results/ilsa_event_catalog.csv",
+     "bytes": 60107,
+     "md5": "51045237c22e8f555c6640a4fca88d98"
+    }
+   ],
+   "shipped_files": [
+    {
+     "path": "public/data/seismic/ilsa_events.json",
+     "bytes": 67619,
+     "sha256": "234af8b0d827dea05b7cf1437ab94728bf75e2a6836ad4fbb795912dcd1277c0"
+    }
+   ],
+   "pipeline_scripts": [
+    "scripts/19_ilsa_catalog.py (sha256 c177f4d876ac2ae40a8863f491ed3639a7c2300152badafdcf6299d60116906c)"
+   ],
+   "coordinate_convention": "Instrument location Shiv Shakti Point, 69.37 S, 32.32 E (John et al. 2024). Catalog rows are event times and classes, not epicentres.",
+   "processing_steps": [
+    "Transcribe John et al. 2024 Icarus Table 1 (9 selected records) with duration, classification, and frequency notes",
+    "Transcribe the 236-entry ISRO event list from the secondary MIT repository",
+    "Cross-check John Table 1 ids against the transcription; report the two nearest/class disagreements without resolving them",
+    "Ship catalog metadata only; do not include or synthesize waveforms"
+   ],
+   "verification_checks": [
+    "ilsa_events.json schema live-moon/seismic/ilsa-catalog/v1; n_events 236; john2024_table1 records 9",
+    "counts_by_class: LP deployment 1, APXS 38, Uncorrelated 114, ChaSTE 21, Rover mobility 62",
+    "7 of 9 John Table 1 ids match the transcription exactly; 20230824115937C matches 20230824115936_C 1 s earlier; 20230903001825C shares a timestamp with 20230903001825_U labelled Uncorrelated",
+    "Shipped SHA-256 matches MANIFEST.json staged_assets for seismic/ilsa_events.json",
+    "waveforms.included is false"
+   ],
+   "caveats": [
+    "Catalog metadata only (2023). Raw ILSA waveforms require ISRO PRADAN registration and are not redistributed or synthesized here.",
+    "The 236-entry list is a secondary transcription of ISRO's Event identification note, which ISRO marks for reference only.",
+    "detected, duration_s, snr_db, dom_freq, peak_amp and verdict on catalog rows are the transcription author's measurements, not ISRO values. John Table 1 durations and classifications are shown for the 9 selected events.",
+    "ILSA operated 24 Aug - 4 Sep 2023. No seismometer is operating on the Moon now."
    ]
   }
  ],
@@ -1781,8 +1959,8 @@
   "files": [
    {
     "path": "public/data/credits.json",
-    "bytes": 9457,
-    "sha256": "794e94d1655a9555926325e9462f296b2834e560ceb665acc2342c929c8c1ac8"
+    "bytes": 11457,
+    "sha256": "fa16a06ef45699d72fd42f4d2fcbc7c721b174ddabe7a60be555f284eb30242b"
    },
    {
     "path": "public/data/tour.json",
@@ -1793,8 +1971,8 @@
  },
  "not_included": [
   {
-   "name": "Chandrayaan-3 ILSA",
-   "reason": "Zenodo 14600270 is restricted access; ISRO PRADAN returned HTTP 403"
+   "name": "Chandrayaan-3 ILSA raw waveforms",
+   "reason": "ISRO PRADAN requires registration and returned HTTP 403 to automated requests; Zenodo copies are restricted. Catalog metadata are shipped in public/data/seismic/ilsa_events.json. No synthetic waveforms."
   }
  ]
 }

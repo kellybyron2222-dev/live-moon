@@ -96,6 +96,7 @@
         <strong id="mission-title">—</strong>
         <p class="hint" id="mission-meta"></p>
         <p class="hint" id="mission-notes"></p>
+        <button type="button" id="btn-mission-ilsa" hidden>Open Chandrayaan-3 ILSA catalog</button>
       </aside>
 
       <nav class="mobile-bar" id="mobile-bar" aria-label="Mobile panels">
@@ -214,6 +215,16 @@
           <p class="hint" id="radar-scale-note" hidden>
             3D radar fence is vertically and laterally exaggerated so the 1.74 km Yutu-2 traverse and ~208 m section are visible on the globe. True depth is labeled on the radargram.
           </p>
+          <label class="check"><input type="checkbox" id="toggle-ce3" /> Chang'e-3 LPR (Mare Imbrium)</label>
+          <button type="button" id="btn-fly-ce3">Fly to Chang'e-3 LPR</button>
+          <p class="hint" id="ce3-scale-note" hidden>
+            Chang'e-3 curtain is placed at 44.12°N, 19.51°W. The MATLAB record has route distance and elevation but no per-trace latitude/longitude. Depths are approximate and depend on the assumed dielectric εr.
+          </p>
+          <label class="check"><input type="checkbox" id="toggle-ce5" /> Chang'e-5 LRPR (Oceanus Procellarum)</label>
+          <button type="button" id="btn-fly-ce5">Fly to Chang'e-5 LRPR</button>
+          <p class="hint" id="ce5-scale-note" hidden>
+            Chang'e-5 LRPR is a stationary 12-antenna array at 43.06°N, 51.92°W. Columns are antenna pairs vs two-way travel time, with no uncalibrated depth axis.
+          </p>
           <label class="check"><input type="checkbox" id="toggle-kaguya" /> Kaguya LRS Subsurface Radar</label>
           <div class="row">
             <button type="button" id="btn-fly-crisium">Mare Crisium (2008)</button>
@@ -237,6 +248,24 @@
           <p class="note" id="seismo-note">
             No working seismometer is currently on the Moon. The Apollo network was shut down on 30 September 1977.
           </p>
+
+          <h2>Chandrayaan-3 ILSA (2023)</h2>
+          <label class="check"><input type="checkbox" id="toggle-ilsa" /> Chandrayaan-3 ILSA catalog</label>
+          <div id="ilsa-panel" hidden>
+            <p class="note" id="ilsa-banner">Catalog metadata only (2023) — raw ILSA waveforms require ISRO PRADAN registration and are not redistributed or synthesized here.</p>
+            <p class="hint" id="ilsa-site">Shiv Shakti Point · 69.37°S, 32.32°E</p>
+            <div class="filters" id="ilsa-filters">
+              <button type="button" data-ilsa-filter="all" class="active">All 236</button>
+              <button type="button" data-ilsa-filter="john">John et al. Table 1</button>
+              <button type="button" data-ilsa-filter="rover">Rover movement</button>
+              <button type="button" data-ilsa-filter="payload">Payload</button>
+              <button type="button" data-ilsa-filter="uncorrelated">Uncorrelated</button>
+            </div>
+            <p class="hint" id="ilsa-count"></p>
+            <ul class="catalog" id="ilsa-john"></ul>
+            <ul class="catalog" id="ilsa-catalog"></ul>
+            <div class="inspect" id="ilsa-inspect">Select an ILSA catalog event.</div>
+          </div>
 
           <h2>Event catalog</h2>
           <p class="hint" id="catalog-count"></p>
@@ -270,6 +299,8 @@
         <div class="radar-body" id="radar-body">
           <div class="radar-switch" id="radar-switch">
             <button type="button" data-radar-mode="ce4" class="active">Chang'e-4 / Yutu-2 (Farside GPR)</button>
+            <button type="button" data-radar-mode="ce3">Chang'e-3 LPR (Mare Imbrium)</button>
+            <button type="button" data-radar-mode="ce5">Chang'e-5 LRPR (Oceanus Procellarum)</button>
             <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
           </div>
           <img id="radar-image" alt="Chang'e-4 radargram" />

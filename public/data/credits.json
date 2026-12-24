@@ -134,6 +134,38 @@
       "license": "Public (NASA); cite NSSDCA and LROC",
       "url": "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
       "status": "Historic lander coordinates plus upcoming FSS and Artemis III planning pins"
+    },
+    {
+      "id": "ce3_lpr",
+      "name": "Chang'e-3 Yutu lunar penetrating radar channel 2B (Ding et al. 2019)",
+      "used_for": "Mare Imbrium LPR radargram and 3D subsurface curtain",
+      "credit": "LPR data: CNSA / CLEP; processed dataset and code: Ding, Xiao, Su, Cui, Zenodo 10.5281/zenodo.3706705, CC-BY-4.0",
+      "license": "CC-BY-4.0",
+      "doi": "10.5281/zenodo.3706705",
+      "url": "https://zenodo.org/records/3706705",
+      "citations": [
+        "Ding et al. (2019), Earth and Planetary Physics 4(1), 1–6, doi:10.26464/epp2020016"
+      ],
+      "status": "Historic Yutu survey, December 2013. Depths are approximate."
+    },
+    {
+      "id": "ce5_lrpr",
+      "name": "Chang'e-5 Lunar Regolith Penetrating Radar, calibrated level 2B",
+      "used_for": "Oceanus Procellarum stationary-array radargram and site sounding column",
+      "credit": "LRPR data: CNSA / CLEP GRAS. Level 2B copy via github.com/zzkuner/CE-LPR; level 01 cross-check via Zenodo 6581890",
+      "license": "CC-BY-4.0 (Zenodo 6581890 level 01 mirror)",
+      "doi": "10.5281/zenodo.6581890",
+      "url": "https://zenodo.org/records/6581890",
+      "status": "Historic lander radar, 1 December 2020. Antenna pairs vs two-way travel time; no uncalibrated depth axis."
+    },
+    {
+      "id": "ilsa_catalog",
+      "name": "Chandrayaan-3 ILSA event catalog metadata",
+      "used_for": "236-event catalog browser and John et al. (2024) Table 1 highlights",
+      "credit": "ISRO Chandrayaan-3 ILSA; John et al. (2024), Icarus 424, 116285; secondary transcription Deveshu04/ILSA-Chandrayaan-3-Seismic-Events (MIT)",
+      "license": "Catalog transcription MIT; underlying ILSA data belong to ISRO under PRADAN terms",
+      "url": "https://doi.org/10.1016/j.icarus.2024.116285",
+      "status": "Catalog metadata only. Raw waveforms require ISRO PRADAN registration and are not redistributed or synthesized."
     }
   ],
   "libraries": [
@@ -183,8 +215,8 @@
   },
   "not_included": [
     {
-      "name": "Chandrayaan-3 ILSA",
-      "reason": "Zenodo 14600270 is restricted access; ISRO PRADAN returned HTTP 403"
+      "name": "Chandrayaan-3 ILSA raw waveforms",
+      "reason": "ISRO PRADAN requires registration and returned HTTP 403; Zenodo copies are restricted. Catalog metadata are shipped; no synthetic waveforms."
     }
   ],
   "honesty": "No seismometer is operating on the Moon (Apollo PSE shut down Sept 30, 1977). Only the astronomy is computed live; spacecraft positions are pre-baked ephemerides; all geophysics is historic."

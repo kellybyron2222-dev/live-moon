@@ -20,6 +20,8 @@ import {
 import { bouguerCurtainRgb, curtainPoint, curtainRadii } from "./geophysics/curtain";
 import type { TransectSample } from "./geophysics/transect";
 import type {
+  Ce3Lpr,
+  Ce5Lrpr,
   CraftEphem,
   DeepNest,
   KaguyaLrs,
@@ -102,12 +104,17 @@ export class MoonScene {
   private wave: THREE.Object3D | null = null;
   private radarGroup = new THREE.Group();
   private kaguyaGroup = new THREE.Group();
+  private ce3Group = new THREE.Group();
+  private ce5Group = new THREE.Group();
   private transectGroup = new THREE.Group();
   private transectHover: THREE.Mesh | null = null;
   private transectHoverColumn: THREE.Line | null = null;
   private transectCurtainOn = true;
   private transectSamples: TransectSample[] = [];
   private transectLabelAt: { a: THREE.Vector3; b: THREE.Vector3 } | null = null;
+  private transectFitPoints: THREE.Vector3[] = [];
+  private transectCurtainMid: THREE.Vector3 | null = null;
+  private transectTraverseDir: THREE.Vector3 | null = null;
   private missionsGroup = new THREE.Group();
   private catalogMissions: LunarMission[] = [];
   private labelRoot: HTMLElement;
@@ -135,6 +142,13 @@ export class MoonScene {
   private kaguyaLabels: Array<{ id: string; at: THREE.Vector3 }> = [];
   private kaguyaFenceMids = new Map<string, { mid: THREE.Vector3; dir: THREE.Vector3 }>();
   private kaguyaFitPoints: THREE.Vector3[] = [];
+  private ce3LabelAt: THREE.Vector3 | null = null;
+  private ce3FenceMid: THREE.Vector3 | null = null;
+  private ce3TraverseDir: THREE.Vector3 | null = null;
+  private ce3FitPoints: THREE.Vector3[] = [];
+  private ce5LabelAt: THREE.Vector3 | null = null;
+  private ce5ColumnMid: THREE.Vector3 | null = null;
+  private ce5FitPoints: THREE.Vector3[] = [];
   textureNote = "procedural fallback";
   craftFixes: CraftFix[] = [];
 
@@ -165,6 +179,8 @@ export class MoonScene {
       this.rayGroup,
       this.radarGroup,
       this.kaguyaGroup,
+      this.ce3Group,
+      this.ce5Group,
       this.transectGroup,
       this.missionsGroup,
     );
@@ -559,6 +575,192 @@ export class MoonScene {
     this.ensureLabel("radar-ce4", "Chang'e-4 LPR · exaggerated fence", "radar");
   }
 
+  async setCe3Radar(section: Ce3Lpr | null, visible: boolean): Promise<void> {
+    this.ce3Group.clear();
+    this.ce3LabelAt = null;
+    this.ce3FenceMid = null;
+    this.ce3TraverseDir = null;
+    this.ce3FitPoints = [];
+    const label = this.labelNodes.get("radar-ce3");
+    if (label) label.style.display = "none";
+    if (!section || !visible || section.track.length < 2) {
+      this.ce3Group.visible = false;
+      return;
+    }
+    this.ce3Group.visible = true;
+    const track = exaggerateRadarTrack(section.track);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const baseR = SCENE_RADIUS * 1.002;
+    const fenceHeight = 0.2;
+    track.forEach((pt, i) => {
+      const base = latLonToScene(pt.lat, pt.lon, baseR);
+      const top = latLonToScene(pt.lat, pt.lon, baseR + fenceHeight);
+      positions.push(base.x, base.y, base.z, top.x, top.y, top.z);
+      const u = i / (track.length - 1);
+      uvs.push(u, 1, u, 0);
+      if (i < track.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const loader = new THREE.TextureLoader();
+    const tex = await new Promise<THREE.Texture | null>((resolve) => {
+      loader.load(dataUrl(section.annotated), resolve, undefined, () => resolve(null));
+    });
+    if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+    const fence = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: 0x7ddec8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+      }),
+    );
+    fence.renderOrder = 2;
+    this.ce3Group.add(fence);
+    if (tex) {
+      const radargram = new THREE.Mesh(
+        geo.clone(),
+        new THREE.MeshBasicMaterial({
+          map: tex,
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      radargram.renderOrder = 3;
+      this.ce3Group.add(radargram);
+    }
+    const footprint = track.map((pt) => latLonToScene(pt.lat, pt.lon, SCENE_RADIUS * 1.008));
+    this.ce3Group.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(footprint), Math.max(24, footprint.length), 0.007, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xf0c36a }),
+      ),
+    );
+    const rim = track.map((pt) => latLonToScene(pt.lat, pt.lon, baseR + fenceHeight));
+    this.ce3Group.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), Math.max(24, rim.length), 0.005, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xb8f3ff }),
+      ),
+    );
+    const mid = track[Math.floor(track.length / 2)] ?? track[0];
+    const start = track[0];
+    const end = track[track.length - 1];
+    this.ce3FenceMid = latLonToScene(mid.lat, mid.lon, baseR + fenceHeight * 0.5);
+    this.ce3TraverseDir = latLonToScene(end.lat, end.lon, 1).sub(latLonToScene(start.lat, start.lon, 1)).normalize();
+    this.ce3LabelAt = latLonToScene(mid.lat, mid.lon, baseR + fenceHeight + 0.02);
+    this.ce3FitPoints = track.flatMap((pt) => [
+      latLonToScene(pt.lat, pt.lon, baseR),
+      latLonToScene(pt.lat, pt.lon, baseR + fenceHeight),
+    ]);
+    this.ce3FitPoints.push(this.ce3LabelAt);
+    this.ensureLabel("radar-ce3", "Chang'e-3 LPR · Mare Imbrium", "radar");
+  }
+
+  async setCe5Radar(section: Ce5Lrpr | null, visible: boolean): Promise<void> {
+    this.ce5Group.clear();
+    this.ce5LabelAt = null;
+    this.ce5ColumnMid = null;
+    this.ce5FitPoints = [];
+    const label = this.labelNodes.get("radar-ce5");
+    if (label) label.style.display = "none";
+    if (!section || !visible) {
+      this.ce5Group.visible = false;
+      return;
+    }
+    this.ce5Group.visible = true;
+    const baseR = SCENE_RADIUS * 1.004;
+    const columnHeight = 0.22;
+    const halfWidthDeg = 0.55;
+    const left = { lat: section.lat, lon: section.lon - halfWidthDeg };
+    const right = { lat: section.lat, lon: section.lon + halfWidthDeg };
+    const corners = [
+      latLonToScene(left.lat, left.lon, baseR),
+      latLonToScene(left.lat, left.lon, baseR + columnHeight),
+      latLonToScene(right.lat, right.lon, baseR),
+      latLonToScene(right.lat, right.lon, baseR + columnHeight),
+    ];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [
+          corners[0].x, corners[0].y, corners[0].z,
+          corners[1].x, corners[1].y, corners[1].z,
+          corners[2].x, corners[2].y, corners[2].z,
+          corners[3].x, corners[3].y, corners[3].z,
+        ],
+        3,
+      ),
+    );
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 1, 1, 0], 2));
+    geo.setIndex([0, 1, 2, 1, 3, 2]);
+    const loader = new THREE.TextureLoader();
+    const tex = await new Promise<THREE.Texture | null>((resolve) => {
+      loader.load(dataUrl(section.annotated), resolve, undefined, () => resolve(null));
+    });
+    if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+    const glow = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: 0xf0c36a,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    glow.renderOrder = 2;
+    this.ce5Group.add(glow);
+    if (tex) {
+      const radargram = new THREE.Mesh(
+        geo.clone(),
+        new THREE.MeshBasicMaterial({
+          map: tex,
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.94,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      radargram.renderOrder = 3;
+      this.ce5Group.add(radargram);
+    }
+    const stemBase = latLonToScene(section.lat, section.lon, SCENE_RADIUS * 1.01);
+    const stemTip = latLonToScene(section.lat, section.lon, baseR + columnHeight);
+    this.ce5Group.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3([stemBase, stemTip]), 8, 0.006, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xffe2a8 }),
+      ),
+    );
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf0c36a }),
+    );
+    marker.position.copy(stemTip);
+    this.ce5Group.add(marker);
+    this.ce5ColumnMid = latLonToScene(section.lat, section.lon, baseR + columnHeight * 0.5);
+    this.ce5LabelAt = latLonToScene(section.lat, section.lon, baseR + columnHeight + 0.03);
+    this.ce5FitPoints = [...corners, this.ce5LabelAt, stemBase, stemTip];
+    this.ensureLabel("radar-ce5", "Chang'e-5 LRPR · stationary array", "radar");
+  }
+
   async setKaguyaRadar(section: KaguyaLrs | null, visible: boolean): Promise<void> {
     this.kaguyaGroup.clear();
     this.kaguyaLabels = [];
@@ -803,8 +1005,9 @@ export class MoonScene {
         vertexColors: true,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.92,
         depthWrite: false,
+        depthTest: false,
       }),
     );
     mesh.renderOrder = 4;
@@ -838,6 +1041,39 @@ export class MoonScene {
     group.add(this.transectHoverColumn);
     group.visible = this.transectCurtainOn;
     this.transectGroup.add(group);
+    const fitStep = Math.max(1, Math.floor(samples.length / 16));
+    this.transectFitPoints = [];
+    for (let i = 0; i < samples.length; i += fitStep) {
+      const sample = samples[i];
+      const radii = curtainRadii(sample);
+      const top = curtainPoint(sample, radii.surface);
+      const mantle = curtainPoint(sample, radii.mantle);
+      this.transectFitPoints.push(
+        new THREE.Vector3(top.x, top.y, top.z),
+        new THREE.Vector3(mantle.x, mantle.y, mantle.z),
+      );
+    }
+    const last = samples[samples.length - 1];
+    const lastRadii = curtainRadii(last);
+    const lastTop = curtainPoint(last, lastRadii.surface);
+    const lastMantle = curtainPoint(last, lastRadii.mantle);
+    this.transectFitPoints.push(
+      new THREE.Vector3(lastTop.x, lastTop.y, lastTop.z),
+      new THREE.Vector3(lastMantle.x, lastMantle.y, lastMantle.z),
+    );
+    const midSample = samples[Math.floor(samples.length / 2)] ?? samples[0];
+    const midRadii = curtainRadii(midSample);
+    const midTop = curtainPoint(midSample, midRadii.surface);
+    const midMantle = curtainPoint(midSample, midRadii.mantle);
+    this.transectCurtainMid = new THREE.Vector3(
+      (midTop.x + midMantle.x) / 2,
+      (midTop.y + midMantle.y) / 2,
+      (midTop.z + midMantle.z) / 2,
+    );
+    const startTop = curtainPoint(samples[0], curtainRadii(samples[0]).surface);
+    this.transectTraverseDir = new THREE.Vector3(lastTop.x, lastTop.y, lastTop.z)
+      .sub(new THREE.Vector3(startTop.x, startTop.y, startTop.z))
+      .normalize();
   }
 
   setTransectHover(lat: number | null, lon: number | null): void {
@@ -882,6 +1118,9 @@ export class MoonScene {
     this.transectHoverColumn = null;
     this.transectSamples = [];
     this.transectLabelAt = null;
+    this.transectFitPoints = [];
+    this.transectCurtainMid = null;
+    this.transectTraverseDir = null;
     for (const id of ["transect-a", "transect-b"]) {
       const label = this.labelNodes.get(id);
       if (label) label.style.display = "none";
@@ -896,19 +1135,106 @@ export class MoonScene {
   ): void {
     const a = latLonToScene(start.lat, start.lon, 1).normalize();
     const b = latLonToScene(end.lat, end.lon, 1).normalize();
-    const m = latLonToScene(mid.lat, mid.lon, 1).normalize();
-    const along = b.clone().sub(a);
-    if (along.lengthSq() < 1e-8) along.copy(m);
+    const along =
+      this.transectTraverseDir?.clone() ??
+      b.clone().sub(a);
+    if (along.lengthSq() < 1e-8) along.copy(latLonToScene(mid.lat, mid.lon, 1));
     along.normalize();
-    const side = new THREE.Vector3().crossVectors(m, along).normalize();
-    const distance = THREE.MathUtils.clamp(2.35 + lengthKm / 2200, 2.55, 4.8);
-    const cameraPos = m
+    const curtainMid =
+      this.transectCurtainMid ??
+      latLonToScene(mid.lat, mid.lon, SCENE_RADIUS * 0.92);
+    const points = this.transectFitPoints.length
+      ? this.transectFitPoints
+      : [
+          latLonToScene(start.lat, start.lon, SCENE_RADIUS * 1.02),
+          latLonToScene(end.lat, end.lon, SCENE_RADIUS * 1.02),
+          curtainMid,
+        ];
+    const midWindow = this.transectMidFitPoints();
+    const distance = THREE.MathUtils.clamp(1.05 + lengthKm / 4800, 1.18, 1.85);
+    this.frameTransectCurtain(curtainMid, along, distance, midWindow.length ? midWindow : points);
+  }
+
+  private frameTransectCurtain(
+    mid: THREE.Vector3,
+    traverseDir: THREE.Vector3,
+    distance: number,
+    fitPoints: THREE.Vector3[],
+  ): void {
+    const site = mid.clone().normalize();
+    const along = traverseDir.clone().sub(site.clone().multiplyScalar(traverseDir.dot(site)));
+    if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
+    along.normalize();
+    const side = new THREE.Vector3().crossVectors(site, along).normalize();
+    const oblique = THREE.MathUtils.degToRad(55);
+    const viewDir = site
       .clone()
-      .multiplyScalar(0.96)
-      .addScaledVector(side, 0.12)
-      .normalize()
-      .multiplyScalar(distance);
-    this.startFly(cameraPos, new THREE.Vector3(0, 0, 0));
+      .multiplyScalar(Math.cos(oblique))
+      .addScaledVector(side, Math.sin(oblique))
+      .normalize();
+    const mobile = typeof window !== "undefined" && isMobileLayout();
+    const dist = mobile ? distance * 1.2 : distance;
+    const cameraPos = mid.clone().addScaledVector(viewDir, dist);
+    const target = mid.clone();
+    this.controls.minDistance = 0.18;
+    this.placeCurtainInSafeViewport(cameraPos, target, fitPoints, viewDir);
+    if (mobile) this.liftPointsIntoMobileSafeBand(cameraPos, target, fitPoints);
+    this.startFly(cameraPos, target);
+  }
+
+  private liftPointsIntoMobileSafeBand(
+    cameraPos: THREE.Vector3,
+    target: THREE.Vector3,
+    points: THREE.Vector3[],
+  ): void {
+    if (!points.length) return;
+    const canvas = this.renderer.domElement;
+    const h = canvas.clientHeight || window.innerHeight;
+    const safeBottom = h * 0.55;
+    const probe = this.camera.clone();
+    const projectY = (pt: THREE.Vector3) => {
+      probe.position.copy(cameraPos);
+      probe.lookAt(target);
+      probe.updateMatrixWorld(true);
+      probe.updateProjectionMatrix();
+      const p = pt.clone().project(probe);
+      return (-p.y * 0.5 + 0.5) * h;
+    };
+    let maxY = -Infinity;
+    for (const pt of points) maxY = Math.max(maxY, projectY(pt));
+    if (!Number.isFinite(maxY) || maxY <= safeBottom - 18) return;
+    const overflow = maxY - (safeBottom - 28);
+    const dist = cameraPos.distanceTo(target);
+    const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * dist) / Math.max(h, 1);
+    const forward = target.clone().sub(cameraPos).normalize();
+    const worldUp = Math.abs(forward.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const right = new THREE.Vector3().crossVectors(forward, worldUp).normalize();
+    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+    const shift = up.multiplyScalar(overflow * worldPerPx);
+    cameraPos.add(shift);
+    target.add(shift);
+  }
+
+  private transectMidFitPoints(): THREE.Vector3[] {
+    if (this.transectSamples.length < 2) return this.transectFitPoints;
+    const n = this.transectSamples.length;
+    const i0 = Math.floor(n * 0.28);
+    const i1 = Math.max(i0 + 1, Math.floor(n * 0.72));
+    const pts: THREE.Vector3[] = [];
+    const step = Math.max(1, Math.floor((i1 - i0) / 10));
+    for (let i = i0; i <= i1; i += step) {
+      const sample = this.transectSamples[i];
+      const radii = curtainRadii(sample);
+      const top = curtainPoint(sample, radii.surface);
+      const moho = curtainPoint(sample, radii.moho);
+      const mantle = curtainPoint(sample, radii.mantle);
+      pts.push(
+        new THREE.Vector3(top.x, top.y, top.z),
+        new THREE.Vector3(moho.x, moho.y, moho.z),
+        new THREE.Vector3(mantle.x, mantle.y, mantle.z),
+      );
+    }
+    return pts;
   }
 
   flyToRadar(section: RadarSection): void {
@@ -921,6 +1247,26 @@ export class MoonScene {
         .sub(latLonToScene(section.track[0]?.lat ?? section.landing.lat, section.track[0]?.lon ?? section.landing.lon, 1))
         .normalize();
     const points = this.radarFitPoints.length ? this.radarFitPoints : [mid];
+    this.frameCurtain(mid, dir, 1.35, points);
+  }
+
+  flyToCe3(section: Ce3Lpr): void {
+    const mid =
+      this.ce3FenceMid ?? latLonToScene(section.lat, section.lon, SCENE_RADIUS * 1.002 + 0.1);
+    const dir =
+      this.ce3TraverseDir ??
+      latLonToScene(section.lat, section.lon + 0.2, 1).sub(latLonToScene(section.lat, section.lon, 1)).normalize();
+    const points = this.ce3FitPoints.length ? this.ce3FitPoints : [mid];
+    this.frameCurtain(mid, dir, 1.35, points);
+  }
+
+  flyToCe5(section: Ce5Lrpr): void {
+    const mid =
+      this.ce5ColumnMid ?? latLonToScene(section.lat, section.lon, SCENE_RADIUS * 1.004 + 0.11);
+    const dir = latLonToScene(section.lat, section.lon + 0.4, 1)
+      .sub(latLonToScene(section.lat, section.lon - 0.4, 1))
+      .normalize();
+    const points = this.ce5FitPoints.length ? this.ce5FitPoints : [mid];
     this.frameCurtain(mid, dir, 1.35, points);
   }
 
@@ -984,7 +1330,7 @@ export class MoonScene {
       const p = pt.clone().project(this.camera);
       return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h };
     });
-    const labels = ["radar-ce4", "kaguya-crisium", "kaguya-serenitatis"].map((id) => {
+    const labels = ["radar-ce4", "radar-ce3", "radar-ce5", "kaguya-crisium", "kaguya-serenitatis"].map((id) => {
       const el = this.labelNodes.get(id);
       const visible = Boolean(el && el.style.display !== "none");
       const box = el?.getBoundingClientRect();
@@ -1004,6 +1350,8 @@ export class MoonScene {
     if (this.kaguyaGroup.visible && this.kaguyaFitPoints.length) {
       return [...this.kaguyaFitPoints, ...this.kaguyaLabels.map((item) => item.at)];
     }
+    if (this.ce3Group.visible && this.ce3FitPoints.length) return this.ce3FitPoints;
+    if (this.ce5Group.visible && this.ce5FitPoints.length) return this.ce5FitPoints;
     if (this.radarGroup.visible && this.radarFitPoints.length) return this.radarFitPoints;
     return [];
   }
@@ -1601,6 +1949,12 @@ export class MoonScene {
     if (this.radarLabelAt) {
       project(this.radarLabelAt, this.labelNodes.get("radar-ce4"), this.radarGroup.visible);
     }
+    if (this.ce3LabelAt) {
+      project(this.ce3LabelAt, this.labelNodes.get("radar-ce3"), this.ce3Group.visible);
+    }
+    if (this.ce5LabelAt) {
+      project(this.ce5LabelAt, this.labelNodes.get("radar-ce5"), this.ce5Group.visible);
+    }
     for (const item of this.kaguyaLabels) {
       project(item.at, this.labelNodes.get(item.id), this.kaguyaGroup.visible);
     }
@@ -1654,6 +2008,7 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   const sheet = document.getElementById("mobile-sheet");
   if (sheet && !sheet.hidden && getComputedStyle(sheet).display !== "none") {
     bottom = Math.min(bottom, sheet.getBoundingClientRect().top - 6);
+    if (w < 768) bottom = Math.min(bottom, h * 0.55);
   }
   const radar = document.getElementById("radar-panel");
   if (radar && !radar.hidden) {

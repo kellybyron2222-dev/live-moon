@@ -5,9 +5,12 @@ import { formatLat, formatLon } from "./coords";
 import {
   dataUrl,
   loadCatalog,
+  loadCe3Lpr,
+  loadCe5Lrpr,
   loadCredits,
   loadDsnConfig,
   loadEphem,
+  loadIlsaCatalog,
   loadKaguyaLrs,
   loadLegend,
   loadMissions,
@@ -56,16 +59,21 @@ import {
   type PlaySpeed,
 } from "./ui/timeScrubber";
 import type {
+  Ce3Lpr,
+  Ce5Lrpr,
   CreditsFile,
   DsnConfig,
   EventCatalog,
   GravityLegend,
+  IlsaCatalog,
+  IlsaClass,
   KaguyaLrs,
   LayerId,
   LunarMission,
   MissionsFile,
   MoonEvent,
   ProvenanceFile,
+  RadarPanelMode,
   RadarSection,
   SpacecraftEphem,
   TourStop,
@@ -91,6 +99,9 @@ let catalogReady = false;
 let ephem: SpacecraftEphem | null = null;
 let radar: RadarSection | null = null;
 let kaguya: KaguyaLrs | null = null;
+let ce3: Ce3Lpr | null = null;
+let ce5: Ce5Lrpr | null = null;
+let ilsa: IlsaCatalog | null = null;
 let dsnConfig: DsnConfig | null = null;
 let provenance: ProvenanceFile | null = null;
 let legend: GravityLegend | null = null;
@@ -119,7 +130,12 @@ let pausedProgress = 0;
 let shortcutsOpen = false;
 let radarOn = false;
 let kaguyaOn = false;
-let radarPanelMode: "ce4" | "kaguya" = "ce4";
+let ce3On = false;
+let ce5On = false;
+let ilsaOn = false;
+let ilsaFilter: "all" | "john" | "rover" | "payload" | "uncorrelated" = "all";
+let selectedIlsaId: string | null = null;
+let radarPanelMode: RadarPanelMode = "ce4";
 let radarPanelOpen = false;
 let radarPanelCollapsed = false;
 let tourIndex = 0;
@@ -162,8 +178,13 @@ function currentShareUrl(): string {
   if (cut > 0) url.searchParams.set("cutaway", cut >= 0.995 ? "1" : cut.toFixed(2));
   if (!live) url.searchParams.set("t", currentTime.toISOString());
   if (radarPanelMode === "kaguya" && kaguyaOn) url.searchParams.set("kaguya", "1");
+  else if (radarPanelMode === "ce3" && ce3On) url.searchParams.set("radar", "ce3");
+  else if (radarPanelMode === "ce5" && ce5On) url.searchParams.set("radar", "ce5");
   else if (radarOn) url.searchParams.set("radar", "1");
   else if (kaguyaOn) url.searchParams.set("kaguya", "1");
+  else if (ce3On) url.searchParams.set("radar", "ce3");
+  else if (ce5On) url.searchParams.set("radar", "ce5");
+  if (ilsaOn) url.searchParams.set("ilsa", "1");
   if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
   if (dockMode === "spectrogram" || dockMode === "moveout" || dockMode === "traveltime") {
     url.searchParams.set("view", dockMode);
@@ -210,8 +231,12 @@ function openMobileTab(tab: MobileTab): void {
   if (tab === "time") timeScrubber?.setOpen(true);
   else timeScrubber?.setOpen(false);
   if (tab === "radar") {
-    radarPanelOpen = radarOn || kaguyaOn || radarPanelOpen;
+    radarPanelOpen = radarOn || kaguyaOn || ce3On || ce5On || radarPanelOpen;
     renderRadarPanel();
+    requestAnimationFrame(() => $("radar-panel").scrollIntoView({ block: "nearest" }));
+  }
+  if (tab === "seismic" && ilsaOn) {
+    requestAnimationFrame(() => $("ilsa-panel").scrollIntoView({ block: "nearest" }));
   }
   if (tab === "gravity" && transectId) {
     transectCollapsed = false;
@@ -376,6 +401,7 @@ async function applyTransect(
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.transect === id);
   }
   if (fly) {
+    await settleMobileFlyViewport();
     setFollowEarth(false);
     const mid = interpolateGreatCircle(start, end, 0.5);
     scene.flyToTransect(start, end, mid, lengthKm);
@@ -737,11 +763,20 @@ function renderRadarPanel(): void {
   const chip = $("radar-chip");
   const showCe4 = radarPanelMode === "ce4" && radarOn && radar;
   const showKaguya = radarPanelMode === "kaguya" && kaguyaOn && kaguya;
-  const available = Boolean(showCe4 || showKaguya);
+  const showCe3 = radarPanelMode === "ce3" && ce3On && ce3;
+  const showCe5 = radarPanelMode === "ce5" && ce5On && ce5;
+  const available = Boolean(showCe4 || showKaguya || showCe3 || showCe5);
   const open = radarPanelOpen && available && !radarPanelCollapsed;
   panel.hidden = !open;
   chip.hidden = !(radarPanelOpen && available && radarPanelCollapsed);
-  chip.textContent = radarPanelMode === "kaguya" ? "Kaguya radargram" : "Chang'e-4 radargram";
+  chip.textContent =
+    radarPanelMode === "kaguya"
+      ? "Kaguya radargram"
+      : radarPanelMode === "ce3"
+        ? "Chang'e-3 radargram"
+        : radarPanelMode === "ce5"
+          ? "Chang'e-5 radargram"
+          : "Chang'e-4 radargram";
   panel.classList.toggle("kaguya", radarPanelMode === "kaguya");
   panel.classList.toggle("collapsed", radarPanelCollapsed);
   document.body.classList.toggle("radar-docked", open);
@@ -762,6 +797,26 @@ function renderRadarPanel(): void {
     );
     return;
   }
+  if (showCe3 && ce3) {
+    setText("radar-kicker", "Historic · Chang'e-3 LPR · Mare Imbrium");
+    img.src = dataUrl(ce3.panel);
+    img.alt = "Chang'e-3 Yutu LPR channel 2B radargram";
+    setText(
+      "radar-caption",
+      `${ce3.name} at 44.12°N, 19.51°W. Route distance ${ce3.distanceMinM.toFixed(1)}–${ce3.distanceMaxM.toFixed(1)} m; elevation ${ce3.elevationMinM.toFixed(2)} to ${ce3.elevationMaxM.toFixed(2)} m; ${ce3.nTraces} traces. Depths are approximate: the displayed apparent-depth axis assumes a dielectric εr and is not an independently verified depth scale (${ce3.apparentDepthMinM} to ${ce3.apparentDepthMaxM} m at εr = 1). ${ce3.caveat}`,
+    );
+    return;
+  }
+  if (showCe5 && ce5) {
+    setText("radar-kicker", "Historic · Chang'e-5 LRPR · Oceanus Procellarum");
+    img.src = dataUrl(ce5.panel);
+    img.alt = "Chang'e-5 LRPR antenna-pair radargram";
+    setText(
+      "radar-caption",
+      `${ce5.name} at 43.06°N, 51.92°W. Stationary 12-antenna array: columns are antenna pairs vs two-way travel time, with no uncalibrated depth axis. ${ce5.nTraces} Tx-Rx traces, sample interval ${ce5.sampleIntervalPs} ps, ${ce5.startUtc}. ${ce5.geometry} ${ce5.caveat}`,
+    );
+    return;
+  }
   if (showCe4 && radar) {
     setText("radar-kicker", "Historic · Chang'e-4 LPR");
     img.src = dataUrl(radar.annotated);
@@ -773,7 +828,36 @@ function renderRadarPanel(): void {
   }
 }
 
+async function ensureRadarLoaded(): Promise<void> {
+  if (!radar) radar = await loadRadar();
+}
+
+async function ensureKaguyaLoaded(): Promise<void> {
+  if (!kaguya) kaguya = await loadKaguyaLrs();
+}
+
+async function ensureCe3Loaded(): Promise<void> {
+  if (!ce3) ce3 = await loadCe3Lpr();
+}
+
+async function ensureCe5Loaded(): Promise<void> {
+  if (!ce5) ce5 = await loadCe5Lrpr();
+}
+
+async function ensureIlsaLoaded(): Promise<void> {
+  if (!ilsa) ilsa = await loadIlsaCatalog();
+}
+
+function fallbackRadarMode(): RadarPanelMode | null {
+  if (radarOn) return "ce4";
+  if (ce3On) return "ce3";
+  if (ce5On) return "ce5";
+  if (kaguyaOn) return "kaguya";
+  return null;
+}
+
 async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
+  if (on) await ensureRadarLoaded();
   radarOn = on;
   ($("toggle-radar") as HTMLInputElement).checked = on;
   await scene.setRadar(radar, on);
@@ -782,11 +866,14 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
     radarPanelMode = "ce4";
     radarPanelOpen = true;
     radarPanelCollapsed = false;
-  } else if (!kaguyaOn) {
-    radarPanelOpen = false;
-    radarPanelCollapsed = false;
   } else {
-    radarPanelMode = "kaguya";
+    const next = fallbackRadarMode();
+    if (!next) {
+      radarPanelOpen = false;
+      radarPanelCollapsed = false;
+    } else {
+      radarPanelMode = next;
+    }
   }
   renderRadarPanel();
   if (on && isMobileLayout()) openMobileTab("radar");
@@ -799,6 +886,7 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
 }
 
 async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void> {
+  if (on) await ensureKaguyaLoaded();
   kaguyaOn = on;
   ($("toggle-kaguya") as HTMLInputElement).checked = on;
   await scene.setKaguyaRadar(kaguya, on);
@@ -807,11 +895,14 @@ async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void>
     radarPanelMode = "kaguya";
     radarPanelOpen = true;
     radarPanelCollapsed = false;
-  } else if (!radarOn) {
-    radarPanelOpen = false;
-    radarPanelCollapsed = false;
   } else {
-    radarPanelMode = "ce4";
+    const next = fallbackRadarMode();
+    if (!next) {
+      radarPanelOpen = false;
+      radarPanelCollapsed = false;
+    } else {
+      radarPanelMode = next;
+    }
   }
   renderRadarPanel();
   if (on && isMobileLayout()) openMobileTab("radar");
@@ -820,6 +911,155 @@ async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void>
     setFollowEarth(false);
     if (flyTrackId === "crisium" || flyTrackId === "serenitatis") scene.flyToKaguyaOverview(flyTrackId);
     else scene.flyToKaguyaOverview();
+  }
+  history.replaceState(null, "", currentShareUrl());
+}
+
+async function setCe3Visible(on: boolean, fly: boolean): Promise<void> {
+  if (on) await ensureCe3Loaded();
+  ce3On = on;
+  ($("toggle-ce3") as HTMLInputElement).checked = on;
+  await scene.setCe3Radar(ce3, on);
+  $("ce3-scale-note").hidden = !on;
+  if (on) {
+    radarPanelMode = "ce3";
+    radarPanelOpen = true;
+    radarPanelCollapsed = false;
+  } else {
+    const next = fallbackRadarMode();
+    if (!next) {
+      radarPanelOpen = false;
+      radarPanelCollapsed = false;
+    } else {
+      radarPanelMode = next;
+    }
+  }
+  renderRadarPanel();
+  if (on && isMobileLayout()) openMobileTab("radar");
+  if (on && fly && ce3) {
+    await settleMobileFlyViewport();
+    setFollowEarth(false);
+    scene.flyToCe3(ce3);
+  }
+  history.replaceState(null, "", currentShareUrl());
+}
+
+async function setCe5Visible(on: boolean, fly: boolean): Promise<void> {
+  if (on) await ensureCe5Loaded();
+  ce5On = on;
+  ($("toggle-ce5") as HTMLInputElement).checked = on;
+  await scene.setCe5Radar(ce5, on);
+  $("ce5-scale-note").hidden = !on;
+  if (on) {
+    radarPanelMode = "ce5";
+    radarPanelOpen = true;
+    radarPanelCollapsed = false;
+  } else {
+    const next = fallbackRadarMode();
+    if (!next) {
+      radarPanelOpen = false;
+      radarPanelCollapsed = false;
+    } else {
+      radarPanelMode = next;
+    }
+  }
+  renderRadarPanel();
+  if (on && isMobileLayout()) openMobileTab("radar");
+  if (on && fly && ce5) {
+    await settleMobileFlyViewport();
+    setFollowEarth(false);
+    scene.flyToCe5(ce5);
+  }
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function ilsaClassForFilter(filter: typeof ilsaFilter): IlsaClass | null {
+  if (filter === "rover") return "Rover movement";
+  if (filter === "payload") return "Payload";
+  if (filter === "uncorrelated") return "Uncorrelated";
+  return null;
+}
+
+function renderIlsaPanel(): void {
+  const panel = $("ilsa-panel");
+  const toggle = document.getElementById("toggle-ilsa") as HTMLInputElement | null;
+  if (toggle) toggle.checked = ilsaOn;
+  panel.hidden = !ilsaOn;
+  for (const btn of $("ilsa-filters").querySelectorAll("button")) {
+    btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.ilsaFilter === ilsaFilter);
+  }
+  if (!ilsaOn || !ilsa) return;
+  const johnList = $("ilsa-john");
+  const catalogList = $("ilsa-catalog");
+  johnList.replaceChildren();
+  catalogList.replaceChildren();
+  const classFilter = ilsaClassForFilter(ilsaFilter);
+  const johnRows = ilsa.johnRecords.filter((row) => !classFilter || row.classification === classFilter);
+  const showJohn = ilsaFilter === "all" || ilsaFilter === "john" || Boolean(classFilter);
+  if (showJohn) {
+    for (const row of johnRows) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "john";
+      btn.dataset.ilsaId = row.eventId;
+      btn.innerHTML = `<strong>${escapeHtml(row.utc)}</strong><span class="meta">${escapeHtml(row.classification)} · ${escapeHtml(row.durationS)} s · ${escapeHtml(row.event)}</span>`;
+      li.appendChild(btn);
+      johnList.appendChild(li);
+    }
+  }
+  const events = ilsa.events.filter((row) => {
+    if (ilsaFilter === "john") return row.inJohnTable1;
+    if (classFilter) return row.classification === classFilter;
+    return true;
+  });
+  setText("ilsa-count", `${events.length} catalog events shown · ${ilsa.johnRecords.length} John et al. (2024) Table 1 records`);
+  for (const row of events) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    if (row.inJohnTable1) btn.className = "john";
+    btn.dataset.ilsaId = row.eventId;
+    const duration = row.durationS == null ? "duration not listed" : `${row.durationS.toFixed(3)} s transcription`;
+    btn.innerHTML = `<strong>${escapeHtml(row.timeUtc)}</strong><span class="meta">${escapeHtml(row.classification)} · ${escapeHtml(row.cls)} · ${escapeHtml(duration)}${row.inJohnTable1 ? " · John Table 1" : ""}</span>`;
+    li.appendChild(btn);
+    catalogList.appendChild(li);
+  }
+  if (selectedIlsaId) inspectIlsa(selectedIlsaId);
+}
+
+function inspectIlsa(id: string): void {
+  if (!ilsa) return;
+  selectedIlsaId = id;
+  const john = ilsa.johnRecords.find((row) => row.eventId === id || row.eventId.replace(/[CU]$/, "") === id.replace(/_[CU]$/, ""));
+  const event = ilsa.events.find((row) => row.eventId === id);
+  if (john) {
+    setText(
+      "ilsa-inspect",
+      `${john.utc}. Duration ${john.durationS} s. Classification: ${john.classification}. ${john.event}. ${john.crossCheck} ${ilsa.crossCheckNote}`,
+    );
+    return;
+  }
+  if (event) {
+    const duration = event.durationS == null ? "Duration not listed in the transcription." : `Transcription duration ${event.durationS} s (author measurement, not an ISRO Table 1 value).`;
+    setText(
+      "ilsa-inspect",
+      `${event.timeUtc}. Classification: ${event.classification} (${event.cls}). ${duration} Verdict: ${event.verdict}.`,
+    );
+  }
+}
+
+async function setIlsaVisible(on: boolean, fly: boolean): Promise<void> {
+  if (on) await ensureIlsaLoaded();
+  ilsaOn = on && Boolean(ilsa);
+  renderIlsaPanel();
+  if (ilsaOn) {
+    if (!missionsOn) setMissionsVisible(true);
+    if (isMobileLayout()) openMobileTab("seismic");
+    if (fly && ilsa) {
+      setFollowEarth(false);
+      scene.flyToLatLon(ilsa.lat, ilsa.lon, 1.85);
+    }
   }
   history.replaceState(null, "", currentShareUrl());
 }
@@ -842,6 +1082,7 @@ function setMissionsVisible(on: boolean): void {
 function closeMissionCard(): void {
   selectedMission = null;
   $("mission-card").hidden = true;
+  $("btn-mission-ilsa").hidden = true;
 }
 
 function showMissionCard(mission: LunarMission, fly: boolean): void {
@@ -856,6 +1097,7 @@ function showMissionCard(mission: LunarMission, fly: boolean): void {
   );
   setText("mission-notes", mission.notes);
   $("inspect").textContent = `${mission.name}: ${mission.notes}`;
+  $("btn-mission-ilsa").hidden = mission.id !== "chandrayaan3";
   if (fly) {
     setFollowEarth(false);
     scene.flyToLatLon(mission.lat, mission.lon, mission.lat < -70 ? 1.85 : 2.05);
@@ -872,6 +1114,8 @@ async function closeTourConflicts(stop: TourStop): Promise<void> {
   if (isMobileLayout()) mobileShell?.close();
   if (!stop.radar_id && radarOn) await setRadarVisible(false, false);
   if (!stop.kaguya_id && kaguyaOn) await setKaguyaVisible(false);
+  if (ce3On) await setCe3Visible(false, false);
+  if (ce5On) await setCe5Visible(false, false);
   if (!stop.transect_id && transectId) clearTransect();
   if (!stop.event_id) {
     setDockMode("waveform");
@@ -890,32 +1134,59 @@ function refitRadarCamera(): void {
     scene.flyToKaguyaOverview();
     return;
   }
+  if (radarPanelMode === "ce3" && ce3On && ce3) {
+    setFollowEarth(false);
+    scene.flyToCe3(ce3);
+    return;
+  }
+  if (radarPanelMode === "ce5" && ce5On && ce5) {
+    setFollowEarth(false);
+    scene.flyToCe5(ce5);
+    return;
+  }
   if (radarOn && radar) {
     setFollowEarth(false);
     scene.flyToRadar(radar);
   }
 }
 
-async function switchRadarTab(mode: "ce4" | "kaguya"): Promise<void> {
-  radarPanelOpen = true;
-  radarPanelCollapsed = false;
-  if (mode === "ce4") {
-    if (kaguyaOn) {
-      kaguyaOn = false;
-      ($("toggle-kaguya") as HTMLInputElement).checked = false;
-      await scene.setKaguyaRadar(kaguya, false);
-      $("kaguya-scale-note").hidden = true;
-    }
-    await setRadarVisible(true, true);
-    return;
-  }
-  if (radarOn) {
+async function hideRadarMode(mode: RadarPanelMode): Promise<void> {
+  if (mode === "ce4" && radarOn) {
     radarOn = false;
     ($("toggle-radar") as HTMLInputElement).checked = false;
     await scene.setRadar(radar, false);
     $("radar-scale-note").hidden = true;
   }
-  await setKaguyaVisible(true, "1");
+  if (mode === "kaguya" && kaguyaOn) {
+    kaguyaOn = false;
+    ($("toggle-kaguya") as HTMLInputElement).checked = false;
+    await scene.setKaguyaRadar(kaguya, false);
+    $("kaguya-scale-note").hidden = true;
+  }
+  if (mode === "ce3" && ce3On) {
+    ce3On = false;
+    ($("toggle-ce3") as HTMLInputElement).checked = false;
+    await scene.setCe3Radar(ce3, false);
+    $("ce3-scale-note").hidden = true;
+  }
+  if (mode === "ce5" && ce5On) {
+    ce5On = false;
+    ($("toggle-ce5") as HTMLInputElement).checked = false;
+    await scene.setCe5Radar(ce5, false);
+    $("ce5-scale-note").hidden = true;
+  }
+}
+
+async function switchRadarTab(mode: RadarPanelMode): Promise<void> {
+  radarPanelOpen = true;
+  radarPanelCollapsed = false;
+  for (const other of ["ce4", "kaguya", "ce3", "ce5"] as RadarPanelMode[]) {
+    if (other !== mode) await hideRadarMode(other);
+  }
+  if (mode === "ce4") await setRadarVisible(true, true);
+  else if (mode === "kaguya") await setKaguyaVisible(true, "1");
+  else if (mode === "ce3") await setCe3Visible(true, true);
+  else await setCe5Visible(true, true);
 }
 
 function renderTour(): void {
@@ -1242,6 +1513,7 @@ function setRailCollapsed(collapsed: boolean): void {
   document.body.classList.toggle("rail-collapsed", collapsed);
   $("btn-rail-collapse").setAttribute("aria-expanded", collapsed ? "false" : "true");
   $("btn-rail-collapse").title = collapsed ? "Expand left rail" : "Collapse left rail";
+  $("btn-rail-collapse").textContent = collapsed ? "⟩" : "⟨";
 }
 
 function onGlobalKeydown(ev: KeyboardEvent): void {
@@ -1384,15 +1656,45 @@ function bindUi(): void {
     void setRadarVisible((ev.target as HTMLInputElement).checked, false);
   });
   $("btn-fly-radar").addEventListener("click", () => void setRadarVisible(true, true));
+  $("toggle-ce3").addEventListener("change", (ev) => {
+    void setCe3Visible((ev.target as HTMLInputElement).checked, false);
+  });
+  $("btn-fly-ce3").addEventListener("click", () => void setCe3Visible(true, true));
+  $("toggle-ce5").addEventListener("change", (ev) => {
+    void setCe5Visible((ev.target as HTMLInputElement).checked, false);
+  });
+  $("btn-fly-ce5").addEventListener("click", () => void setCe5Visible(true, true));
   $("toggle-kaguya").addEventListener("change", (ev) => {
     void setKaguyaVisible((ev.target as HTMLInputElement).checked);
   });
   $("btn-fly-crisium").addEventListener("click", () => void setKaguyaVisible(true, "crisium"));
   $("btn-fly-serenitatis").addEventListener("click", () => void setKaguyaVisible(true, "serenitatis"));
+  $("toggle-ilsa").addEventListener("change", (ev) => {
+    void setIlsaVisible((ev.target as HTMLInputElement).checked, false);
+  });
+  $("btn-mission-ilsa").addEventListener("click", () => {
+    closeMissionCard();
+    void setIlsaVisible(true, true);
+  });
+  $("ilsa-filters").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    const filter = btn?.dataset.ilsaFilter;
+    if (filter !== "all" && filter !== "john" && filter !== "rover" && filter !== "payload" && filter !== "uncorrelated") return;
+    ilsaFilter = filter;
+    renderIlsaPanel();
+  });
+  $("ilsa-john").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    if (btn?.dataset.ilsaId) inspectIlsa(btn.dataset.ilsaId);
+  });
+  $("ilsa-catalog").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    if (btn?.dataset.ilsaId) inspectIlsa(btn.dataset.ilsaId);
+  });
   $("radar-switch").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     const mode = btn?.dataset.radarMode;
-    if (mode !== "ce4" && mode !== "kaguya") return;
+    if (mode !== "ce4" && mode !== "kaguya" && mode !== "ce3" && mode !== "ce5") return;
     void switchRadarTab(mode);
   });
   $("btn-radar-close").addEventListener("click", () => closeRadarPanel());
@@ -1574,7 +1876,10 @@ function bindUi(): void {
     }
     if (pick.kind === "mission") {
       const mission = missionsFile?.missions.find((m) => m.id === pick.id);
-      if (mission) showMissionCard(mission, true);
+      if (mission) {
+        showMissionCard(mission, true);
+        if (mission.id === "chandrayaan3") void setIlsaVisible(true, false);
+      }
     }
   };
   canvas.addEventListener("pointerup", (ev) => {
@@ -1647,11 +1952,15 @@ async function applyQuery(): Promise<void> {
   const dock = (q.get("view") ?? q.get("dock")) as DockMode | null;
   if (dock === "spectrogram" || dock === "moveout" || dock === "waveform" || dock === "traveltime") setDockMode(dock);
   if (q.get("play") === "1") void playSelected();
-  if (q.get("radar") === "1") await setRadarVisible(true, true);
+  const radarQ = q.get("radar");
+  if (radarQ === "1") await setRadarVisible(true, true);
+  else if (radarQ === "ce3") await setCe3Visible(true, true);
+  else if (radarQ === "ce5") await setCe5Visible(true, true);
   const kaguyaQ = q.get("kaguya");
   if (kaguyaQ === "1" || kaguyaQ === "crisium" || kaguyaQ === "serenitatis") {
     await setKaguyaVisible(true, kaguyaQ);
   }
+  if (q.get("ilsa") === "1") await setIlsaVisible(true, true);
   const tourId = q.get("tour");
   if (tourId) {
     const idx = resolveTourIndex(tourId);
@@ -1669,8 +1978,8 @@ async function applyQuery(): Promise<void> {
   if (isMobileLayout()) {
     if (q.get("tour")) openMobileTab("tour");
     else if (transectQ) openMobileTab("gravity");
-    else if (q.get("radar") === "1" || q.get("kaguya")) openMobileTab("radar");
-    else if (q.get("event")) openMobileTab("seismic");
+    else if (q.get("radar") === "1" || q.get("radar") === "ce3" || q.get("radar") === "ce5" || q.get("kaguya")) openMobileTab("radar");
+    else if (q.get("ilsa") === "1" || q.get("event")) openMobileTab("seismic");
   }
 }
 
@@ -1724,8 +2033,6 @@ async function boot(): Promise<void> {
   startRenderLoop();
   const catalogPromise = loadCatalog();
   ephem = await loadEphem();
-  radar = await loadRadar();
-  kaguya = await loadKaguyaLrs();
   dsnConfig = await loadDsnConfig();
   provenance = await loadProvenance();
   legend = await loadLegend();
@@ -1776,6 +2083,9 @@ async function boot(): Promise<void> {
     controlsTarget: () => scene.controls.target.toArray(),
     radarOn: () => radarOn,
     kaguyaOn: () => kaguyaOn,
+    ce3On: () => ce3On,
+    ce5On: () => ce5On,
+    ilsaOn: () => ilsaOn,
     radarMode: () => radarPanelMode,
     radarCollapsed: () => radarPanelCollapsed,
     radarScreen: () => scene.radarScreenState(),

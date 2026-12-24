@@ -270,7 +270,12 @@ export class SeismogramView {
             ctx.stroke();
             ctx.fillStyle = color;
             ctx.font = `${Math.max(10, rowH * 0.16)}px ui-monospace, monospace`;
-            ctx.fillText(label, x + 3, y0 + rowH - 6);
+            const pad = 8;
+            const labelW = ctx.measureText(label).width;
+            let labelX = x + 6;
+            if (labelX < pad) labelX = pad;
+            if (labelX + labelW > w - pad) labelX = Math.max(pad, w - pad - labelW);
+            ctx.fillText(label, labelX, y0 + rowH - 6);
           };
           mark(pred.pTimeS, "#4de2ff", "P");
           mark(pred.sTimeS, "#f0b429", "S");

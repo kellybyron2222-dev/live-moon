@@ -12,6 +12,9 @@ Interactive 3D Moon for a static host. The globe shows the live terminator, phas
 | [`?transect=imbrium`](https://kellybyron2222-dev.github.io/live-moon/?transect=imbrium) | Mare Imbrium mascon LOLA + GRAIL profile |
 | [`?kaguya=1`](https://kellybyron2222-dev.github.io/live-moon/?kaguya=1) | Kaguya LRS 5 MHz subsurface curtains |
 | [`?radar=1`](https://kellybyron2222-dev.github.io/live-moon/?radar=1) | Chang'e-4 / Yutu-2 LPR section |
+| [`?radar=ce3`](https://kellybyron2222-dev.github.io/live-moon/?radar=ce3) | Chang'e-3 Yutu LPR curtain, Mare Imbrium |
+| [`?radar=ce5`](https://kellybyron2222-dev.github.io/live-moon/?radar=ce5) | Chang'e-5 LRPR stationary array, Oceanus Procellarum |
+| [`?ilsa=1`](https://kellybyron2222-dev.github.io/live-moon/?ilsa=1) | Chandrayaan-3 ILSA 2023 catalog metadata |
 | [`?tour=1`](https://kellybyron2222-dev.github.io/live-moon/?tour=1) | Guided tour, stop 1 of 10 |
 
 Other share parameters include `?event=apollo14-sivb`, `?cutaway=1`, `?view=spectrogram`, `?view=moveout`, `?view=traveltime`, `?missions=1`, and `?t=2026-12-26T08:30:00.000Z`. Press `H` for presentation mode. Preset transects are `imbrium`, `orientale`, `spa`, and `dichotomy`. Press `?` in the app for keyboard shortcuts. Geophysical profiles export CSV (`distance_km,lat_deg,lon_deg,lola_elevation_km,grail_bouguer_mgal,grail_moho_km`) and PNG; the seismic dock exports the active Waveform, STFT, Moveout, or T–Δ canvas, plus a `time_s,amplitude` CSV of the loaded Apollo trace.
@@ -22,7 +25,7 @@ Other share parameters include `?event=apollo14-sivb`, `?cutaway=1`, `?view=spec
 |---|---|
 | **Live** | Phase, terminator, libration, sub-Earth and sub-solar points computed in the browser for the current clock |
 | **Near-live** | Spacecraft positions interpolated from pre-baked JPL Horizons vectors, labeled with the file timestamp |
-| **Historic** | Apollo seismograms, GRAIL gravity and crust, LOLA topography samples, Chang'e-4 and Kaguya LRS radar sections, landing-site pins |
+| **Historic** | Apollo seismograms, GRAIL gravity and crust, LOLA topography samples, Chang'e-3/4/5 and Kaguya LRS radar sections, Chandrayaan-3 ILSA catalog metadata, landing-site pins |
 
 No working seismometer is currently on the Moon. The Apollo network ended on 30 September 1977. The LIVE badge becomes TIME-SCRUB when the UTC clock is more than 60 s from real time.
 
@@ -37,6 +40,9 @@ Checksums live in [`public/data/provenance.json`](public/data/provenance.json) a
 | GRAIL Bouguer L600 | Gravity overlay and transect Bouguer | GRGM900C truncated to degree 600; PDS Geosciences |
 | Wieczorek Model 1 | Crustal thickness overlay, Moho, cutaway crust | [Zenodo 997347](https://zenodo.org/records/997347); Wieczorek et al. 2013 |
 | Chang'e-4 Yutu-2 LPR | Farside GPR section under Von Kármán | Zenodo [10.5281/zenodo.14590856](https://doi.org/10.5281/zenodo.14590856); Roncoroni et al. 2024 path |
+| Chang'e-3 Yutu LPR | Mare Imbrium channel 2B curtain; depths approximate | Zenodo [10.5281/zenodo.3706705](https://doi.org/10.5281/zenodo.3706705); Ding et al. 2019, CC-BY-4.0 |
+| Chang'e-5 LRPR | Oceanus Procellarum stationary 12-antenna array; antenna pairs vs two-way travel time, no uncalibrated depth axis | Level 2B GitHub mirror cross-checked to Zenodo [6581890](https://doi.org/10.5281/zenodo.6581890) |
+| Chandrayaan-3 ILSA catalog | 236-event metadata browser and John et al. 2024 Table 1; no waveforms | John et al. 2024, *Icarus* 424; raw waveforms require ISRO PRADAN registration |
 | Kaguya LRS 5 MHz SAR | Mare Crisium and Mare Serenitatis curtains | JAXA / SELENE DARTS; 2008 passes |
 | JPL Horizons | Near-live LRO, Chandrayaan-2, Danuri, ARTEMIS P1/P2 | Pre-baked Moon-fixed MOON_ME vectors |
 | NASA DSN Now | Optional downlink indicator | [DSN XML](https://eyes.nasa.gov/dsn/data/dsn.xml); idle when no lunar craft is tracked |
