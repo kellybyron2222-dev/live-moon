@@ -194,6 +194,8 @@ body.radar-docked .panel.right {
 #btn-mission-ilsa { margin-top: 0.45rem; }
 .radar-panel img { width: 100%; height: auto; max-height: none; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
 .radar-panel .hint { font-size: 0.72rem; margin: 0.3rem 0 0; }
+#radar-ce5-note { margin: 0.15rem 0 0.4rem; color: #f0c36a; }
+#ilsa-john-note { margin: 0.35rem 0 0.15rem; }
 
 .libration-panel {
   position: absolute; top: 4.4rem; right: 21.6rem; z-index: 7;

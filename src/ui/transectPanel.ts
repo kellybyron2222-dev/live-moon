@@ -178,7 +178,7 @@ export class TransectPanel {
 
     const padL = Math.max(46, w * 0.08);
     const padR = Math.max(12, w * 0.02);
-    const padT = Math.max(18, h * 0.07);
+    const padT = Math.max(22, h * 0.09);
     const gap = Math.max(16, h * 0.045);
     const padB = Math.max(22, h * 0.055);
     const plotW = w - padL - padR;
@@ -190,7 +190,8 @@ export class TransectPanel {
     const bouguer = this.samples.map((s) => s.bouguerMgal);
     const bMin = Math.min(-50, ...bouguer);
     const bMax = Math.max(50, ...bouguer);
-    this.drawFrame(ctx, h, padL, padT, plotW, topH, "GRAIL Bouguer (mGal)", `${bMax.toFixed(0)}`, `${bMin.toFixed(0)}`);
+    const bouguerTitle = "GRAIL Bouguer (mGal)";
+    this.drawFrame(ctx, h, padL, padT, plotW, topH, bouguerTitle, `${bMax.toFixed(0)}`, `${bMin.toFixed(0)}`);
     const yB = (v: number) => padT + ((bMax - v) / Math.max(1e-6, bMax - bMin)) * topH;
     ctx.strokeStyle = "rgba(246,245,245,0.45)";
     ctx.setLineDash([4, 4]);
@@ -222,8 +223,21 @@ export class TransectPanel {
       ctx.beginPath();
       ctx.arc(x, y, 3.4, 0, Math.PI * 2);
       ctx.fill();
+      const peakLabel = `Peak ${peak.bouguerMgal.toFixed(0)} mGal`;
+      const titleFont = `${Math.max(11, h * 0.038)}px ui-monospace, monospace`;
+      ctx.font = titleFont;
+      const titleW = ctx.measureText(bouguerTitle).width;
+      const peakW = ctx.measureText(peakLabel).width;
+      const titleY = Math.max(11, padT - 8);
       ctx.fillStyle = "#ffd7c8";
-      ctx.fillText(`peak ${peak.bouguerMgal.toFixed(0)} mGal`, Math.min(x + 6, padL + plotW - 110), y - 6);
+      if (padL + titleW + 10 + peakW <= padL + plotW) {
+        ctx.fillText(peakLabel, padL + plotW - peakW, titleY);
+      } else {
+        ctx.font = `${Math.max(10, h * 0.035)}px ui-monospace, monospace`;
+        const fallbackW = ctx.measureText(peakLabel).width;
+        const peakX = Math.min(Math.max(padL + 4, x + 6), padL + plotW - fallbackW - 4);
+        ctx.fillText(peakLabel, peakX, Math.min(y + 14, padT + topH - 4));
+      }
     }
 
     const elev = this.samples.map((s) => s.elevationKm);
@@ -334,7 +348,7 @@ export class TransectPanel {
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = "#d5e4ef";
     ctx.font = `${Math.max(11, chartH * 0.038)}px ui-monospace, monospace`;
-    ctx.fillText(title, x, y - 5);
+    ctx.fillText(title, x, Math.max(11, y - 8));
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText(top, 6, y + 10);
     ctx.fillText(bottom, 6, y + h);

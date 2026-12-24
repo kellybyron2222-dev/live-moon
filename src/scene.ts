@@ -17,7 +17,7 @@ import {
   predictArrivals,
   type RayPath,
 } from "./geophysics/interior";
-import { bouguerCurtainRgb, curtainPoint, curtainRadii } from "./geophysics/curtain";
+import { bouguerCurtainRgb, curtainMantleFloor, curtainPoint, curtainRadii, mantleCurtainRgb } from "./geophysics/curtain";
 import type { TransectSample } from "./geophysics/transect";
 import type {
   Ce3Lpr,
@@ -115,6 +115,7 @@ export class MoonScene {
   private transectFitPoints: THREE.Vector3[] = [];
   private transectCurtainMid: THREE.Vector3 | null = null;
   private transectTraverseDir: THREE.Vector3 | null = null;
+  private transectMantleFloor = 0.5;
   private missionsGroup = new THREE.Group();
   private catalogMissions: LunarMission[] = [];
   private labelRoot: HTMLElement;
@@ -192,6 +193,7 @@ export class MoonScene {
     this.material = createMoonMaterial(color, disp, overlay);
     const geo = new THREE.SphereGeometry(SCENE_RADIUS, 192, 128);
     this.moon = new THREE.Mesh(geo, this.material);
+    this.moon.renderOrder = 0;
     this.scene.add(this.moon);
 
     this.buildInterior();
@@ -972,72 +974,109 @@ export class MoonScene {
     return this.transectCurtainOn && Boolean(this.transectGroup.getObjectByName("transect-curtain"));
   }
 
+  private overlayCurtainMaterial(opacity: number): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      depthTest: false,
+    });
+  }
+
   private buildTransectCurtain(samples: TransectSample[]): void {
     const group = new THREE.Group();
     group.name = "transect-curtain";
-    const positions: number[] = [];
-    const colors: number[] = [];
-    const indices: number[] = [];
+    const mantleFloor = curtainMantleFloor(samples);
+    this.transectMantleFloor = mantleFloor;
+    const crustPos: number[] = [];
+    const crustCol: number[] = [];
+    const crustIdx: number[] = [];
+    const mantlePos: number[] = [];
+    const mantleCol: number[] = [];
+    const mantleIdx: number[] = [];
     const mohoPts: THREE.Vector3[] = [];
+    const [mr0, mg0, mb0] = mantleCurtainRgb(0);
+    const [mr1, mg1, mb1] = mantleCurtainRgb(1);
     samples.forEach((sample, i) => {
       const radii = curtainRadii(sample);
       const top = curtainPoint(sample, radii.surface);
       const moho = curtainPoint(sample, radii.moho);
-      const mantle = curtainPoint(sample, radii.mantle);
-      positions.push(top.x, top.y, top.z, moho.x, moho.y, moho.z, mantle.x, mantle.y, mantle.z);
+      const mantle = curtainPoint(sample, mantleFloor);
+      crustPos.push(top.x, top.y, top.z, moho.x, moho.y, moho.z);
       const [r, g, b] = bouguerCurtainRgb(sample.bouguerMgal);
-      colors.push(r, g, b, r * 0.72, g * 0.72, b * 0.72, 0.42, 0.28, 0.22);
+      crustCol.push(r, g, b, r * 0.72, g * 0.72, b * 0.72);
+      mantlePos.push(moho.x, moho.y, moho.z, mantle.x, mantle.y, mantle.z);
+      mantleCol.push(mr0, mg0, mb0, mr1, mg1, mb1);
       mohoPts.push(new THREE.Vector3(moho.x, moho.y, moho.z));
       if (i < samples.length - 1) {
-        const a = i * 3;
-        indices.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
-        indices.push(a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
+        const a = i * 2;
+        crustIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        mantleIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     });
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-        depthTest: false,
-      }),
-    );
-    mesh.renderOrder = 4;
-    group.add(mesh);
+    const crustGeo = new THREE.BufferGeometry();
+    crustGeo.setAttribute("position", new THREE.Float32BufferAttribute(crustPos, 3));
+    crustGeo.setAttribute("color", new THREE.Float32BufferAttribute(crustCol, 3));
+    crustGeo.setIndex(crustIdx);
+    crustGeo.computeVertexNormals();
+    const crust = new THREE.Mesh(crustGeo, this.overlayCurtainMaterial(0.92));
+    crust.name = "transect-crust-band";
+    crust.renderOrder = 4;
+    group.add(crust);
+
+    const mantleGeo = new THREE.BufferGeometry();
+    mantleGeo.setAttribute("position", new THREE.Float32BufferAttribute(mantlePos, 3));
+    mantleGeo.setAttribute("color", new THREE.Float32BufferAttribute(mantleCol, 3));
+    mantleGeo.setIndex(mantleIdx);
+    mantleGeo.computeVertexNormals();
+    const mantleBand = new THREE.Mesh(mantleGeo, this.overlayCurtainMaterial(0.82));
+    mantleBand.name = "upper-mantle-band";
+    mantleBand.renderOrder = 5;
+    group.add(mantleBand);
+
     if (mohoPts.length >= 2) {
       const mohoLine = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(mohoPts),
-        new THREE.LineBasicMaterial({ color: 0x7ddec8, transparent: true, opacity: 0.95 }),
-      );
-      mohoLine.renderOrder = 5;
-      group.add(mohoLine);
-      const glow = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mohoPts), Math.max(48, mohoPts.length), 0.006, 6, false),
-        new THREE.MeshBasicMaterial({
-          color: 0x9fffe8,
+        new THREE.LineBasicMaterial({
+          color: 0x7ddec8,
           transparent: true,
-          opacity: 0.55,
+          opacity: 1,
+          depthTest: false,
           depthWrite: false,
         }),
       );
-      glow.renderOrder = 5;
+      mohoLine.name = "moho-boundary-line";
+      mohoLine.renderOrder = 7;
+      group.add(mohoLine);
+      const glow = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mohoPts), Math.max(48, mohoPts.length), 0.009, 8, false),
+        new THREE.MeshBasicMaterial({
+          color: 0x9fffe8,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          depthTest: false,
+        }),
+      );
+      glow.name = "moho-glow-tube";
+      glow.renderOrder = 6;
       group.add(glow);
     }
     const hoverGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     this.transectHoverColumn = new THREE.Line(
       hoverGeo,
-      new THREE.LineBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.95 }),
+      new THREE.LineBasicMaterial({
+        color: 0xfff1b0,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        depthWrite: false,
+      }),
     );
     this.transectHoverColumn.visible = false;
-    this.transectHoverColumn.renderOrder = 6;
+    this.transectHoverColumn.renderOrder = 8;
     group.add(this.transectHoverColumn);
     group.visible = this.transectCurtainOn;
     this.transectGroup.add(group);
@@ -1047,7 +1086,7 @@ export class MoonScene {
       const sample = samples[i];
       const radii = curtainRadii(sample);
       const top = curtainPoint(sample, radii.surface);
-      const mantle = curtainPoint(sample, radii.mantle);
+      const mantle = curtainPoint(sample, mantleFloor);
       this.transectFitPoints.push(
         new THREE.Vector3(top.x, top.y, top.z),
         new THREE.Vector3(mantle.x, mantle.y, mantle.z),
@@ -1056,7 +1095,7 @@ export class MoonScene {
     const last = samples[samples.length - 1];
     const lastRadii = curtainRadii(last);
     const lastTop = curtainPoint(last, lastRadii.surface);
-    const lastMantle = curtainPoint(last, lastRadii.mantle);
+    const lastMantle = curtainPoint(last, mantleFloor);
     this.transectFitPoints.push(
       new THREE.Vector3(lastTop.x, lastTop.y, lastTop.z),
       new THREE.Vector3(lastMantle.x, lastMantle.y, lastMantle.z),
@@ -1064,7 +1103,7 @@ export class MoonScene {
     const midSample = samples[Math.floor(samples.length / 2)] ?? samples[0];
     const midRadii = curtainRadii(midSample);
     const midTop = curtainPoint(midSample, midRadii.surface);
-    const midMantle = curtainPoint(midSample, midRadii.mantle);
+    const midMantle = curtainPoint(midSample, mantleFloor);
     this.transectCurtainMid = new THREE.Vector3(
       (midTop.x + midMantle.x) / 2,
       (midTop.y + midMantle.y) / 2,
@@ -1096,7 +1135,7 @@ export class MoonScene {
     if (sample && this.transectHoverColumn) {
       const radii = curtainRadii(sample);
       const top = curtainPoint(sample, radii.surface * 1.01);
-      const bot = curtainPoint(sample, radii.mantle);
+      const bot = curtainPoint(sample, this.transectMantleFloor);
       this.transectHoverColumn.geometry.dispose();
       this.transectHoverColumn.geometry = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(top.x, top.y, top.z),
@@ -1121,6 +1160,7 @@ export class MoonScene {
     this.transectFitPoints = [];
     this.transectCurtainMid = null;
     this.transectTraverseDir = null;
+    this.transectMantleFloor = 0.5;
     for (const id of ["transect-a", "transect-b"]) {
       const label = this.labelNodes.get(id);
       if (label) label.style.display = "none";
@@ -1227,7 +1267,7 @@ export class MoonScene {
       const radii = curtainRadii(sample);
       const top = curtainPoint(sample, radii.surface);
       const moho = curtainPoint(sample, radii.moho);
-      const mantle = curtainPoint(sample, radii.mantle);
+      const mantle = curtainPoint(sample, this.transectMantleFloor);
       pts.push(
         new THREE.Vector3(top.x, top.y, top.z),
         new THREE.Vector3(moho.x, moho.y, moho.z),

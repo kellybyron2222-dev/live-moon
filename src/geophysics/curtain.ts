@@ -26,6 +26,22 @@ export function curtainRadii(sample: Pick<TransectSample, "elevationKm" | "crust
   return { surface, moho, mantle };
 }
 
+/** Uniform inner radius so the upper-mantle band has a smooth bottom beneath the Moho. */
+export function curtainMantleFloor(
+  samples: Array<Pick<TransectSample, "elevationKm" | "crustKm" | "mohoDepthKm">>,
+): number {
+  if (!samples.length) return SCENE_RADIUS - (CURTAIN_MANTLE_BAND_KM / MOON_RADIUS_KM) * CURTAIN_CRUST_EXAGGERATION;
+  let minMoho = Infinity;
+  for (const sample of samples) minMoho = Math.min(minMoho, curtainRadii(sample).moho);
+  return minMoho - (CURTAIN_MANTLE_BAND_KM / MOON_RADIUS_KM) * CURTAIN_CRUST_EXAGGERATION;
+}
+
+/** Deep warm amber / olivine so the mantle band reads apart from Bouguer-tinted crust. */
+export function mantleCurtainRgb(depthFrac = 0): [number, number, number] {
+  const t = Math.max(0, Math.min(1, depthFrac));
+  return [0.62 - 0.18 * t, 0.46 - 0.08 * t, 0.16 + 0.06 * t];
+}
+
 export function curtainPoint(
   sample: Pick<TransectSample, "lat" | "lon">,
   radius: number,

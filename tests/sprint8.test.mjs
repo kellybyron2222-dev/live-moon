@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { catalogArrival } from "../src/geophysics/arrivals.ts";
-import { curtainRadii, CURTAIN_CRUST_EXAGGERATION, CURTAIN_TOPO_EXAGGERATION } from "../src/geophysics/curtain.ts";
+import { curtainMantleFloor, curtainRadii, CURTAIN_CRUST_EXAGGERATION, CURTAIN_TOPO_EXAGGERATION } from "../src/geophysics/curtain.ts";
 import { seismicCsvFilename, serializeSeismicCsv, SEISMIC_CSV_COLUMNS } from "../src/export/seismicCsv.ts";
 import { KEYBOARD_SHORTCUTS } from "../src/ui/shortcuts.ts";
 
@@ -63,6 +63,12 @@ test("curtain radii follow exaggerated LOLA topography and Wieczorek Moho", () =
   assert.ok(CURTAIN_TOPO_EXAGGERATION > 1);
   assert.ok(CURTAIN_CRUST_EXAGGERATION > 1);
   assert.ok(highland.mantle < highland.moho);
+  const floor = curtainMantleFloor([
+    { elevationKm: 2, crustKm: 40, mohoDepthKm: 40 },
+    { elevationKm: -2.3, crustKm: 10, mohoDepthKm: 10 },
+  ]);
+  assert.ok(floor < highland.moho);
+  assert.ok(floor < imbrium.moho);
 });
 
 test("keyboard shortcut catalog includes presentation mode", () => {
