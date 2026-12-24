@@ -23,6 +23,7 @@ import type {
   KaguyaLrs,
   KaguyaTrack,
   LayerId,
+  LunarMission,
   LunarState,
   MoonEvent,
   RadarSection,
@@ -32,7 +33,7 @@ import type {
 } from "./types";
 
 export interface ScenePick {
-  kind: "station" | "event" | "craft" | "surface";
+  kind: "station" | "event" | "craft" | "mission" | "surface";
   id: string;
   label: string;
   detail: string;
@@ -95,6 +96,8 @@ export class MoonScene {
   private transectGroup = new THREE.Group();
   private transectHover: THREE.Mesh | null = null;
   private transectLabelAt: { a: THREE.Vector3; b: THREE.Vector3 } | null = null;
+  private missionsGroup = new THREE.Group();
+  private catalogMissions: LunarMission[] = [];
   private labelRoot: HTMLElement;
   private labelNodes = new Map<string, HTMLElement>();
   private craftViews: CraftView[] = [];
@@ -151,7 +154,9 @@ export class MoonScene {
       this.radarGroup,
       this.kaguyaGroup,
       this.transectGroup,
+      this.missionsGroup,
     );
+    this.missionsGroup.visible = false;
 
     const color = makeProceduralAlbedo();
     const disp = makeProceduralDisplacement();
@@ -211,6 +216,40 @@ export class MoonScene {
       this.stations.add(marker);
       this.ensureLabel(`station-${station.id}`, station.id, "station");
     }
+  }
+
+  setMissions(missions: LunarMission[]): void {
+    this.catalogMissions = missions;
+    this.missionsGroup.clear();
+    for (const mission of missions) {
+      const future = mission.kind === "upcoming_geophysics";
+      const color = future ? 0x7ec8ff : 0xf0c36a;
+      const base = latLonToScene(mission.lat, mission.lon, SCENE_RADIUS * 1.01);
+      const tip = latLonToScene(mission.lat, mission.lon, SCENE_RADIUS * 1.055);
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0024, 0.0024, 0.045, 8),
+        new THREE.MeshBasicMaterial({ color }),
+      );
+      stem.position.copy(base).lerp(tip, 0.5);
+      stem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().normalize());
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(future ? 0.014 : 0.012, 12, 12),
+        new THREE.MeshBasicMaterial({ color }),
+      );
+      head.position.copy(tip);
+      head.userData = { kind: "mission", id: mission.id };
+      stem.userData = { kind: "mission", id: mission.id };
+      this.missionsGroup.add(stem, head);
+      this.ensureLabel(`mission-${mission.id}`, mission.name, "mission");
+    }
+  }
+
+  setMissionsVisible(visible: boolean): void {
+    this.missionsGroup.visible = visible;
+  }
+
+  get missionsVisible(): boolean {
+    return this.missionsGroup.visible;
   }
 
   setEvents(events: MoonEvent[]): void {
@@ -1046,6 +1085,7 @@ export class MoonScene {
       ...this.stations.children,
       ...this.eventBatches.filter((b) => b.mesh.visible).map((b) => b.mesh),
       ...this.craftGroup.children.filter((c) => c instanceof THREE.Mesh),
+      ...(this.missionsGroup.visible ? this.missionsGroup.children : []),
     ];
     const hits = this.raycaster.intersectObjects(objects, false);
     if (hits[0]) {
@@ -1083,6 +1123,17 @@ export class MoonScene {
           id: data.id,
           label: craft?.data.name ?? data.id,
           detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+        };
+      }
+      if (data.kind === "mission") {
+        const mission = this.catalogMissions.find((m) => m.id === data.id);
+        return {
+          kind: "mission",
+          id: data.id,
+          label: mission?.name ?? data.id,
+          detail: mission
+            ? `${mission.agency} · ${mission.date} · ${mission.lat.toFixed(3)}°, ${mission.lon.toFixed(3)}°E`
+            : "",
         };
       }
     }
@@ -1330,6 +1381,18 @@ export class MoonScene {
       project(this.transectLabelAt.a, this.labelNodes.get("transect-a"), this.transectGroup.visible);
       project(this.transectLabelAt.b, this.labelNodes.get("transect-b"), this.transectGroup.visible);
     }
+    if (this.missionsGroup.visible) {
+      for (const child of this.missionsGroup.children) {
+        if (child.userData.kind !== "mission") continue;
+        if (!(child instanceof THREE.Mesh) || child.geometry.type !== "SphereGeometry") continue;
+        project(child.position, this.labelNodes.get(`mission-${child.userData.id}`), true);
+      }
+    } else {
+      for (const mission of this.catalogMissions) {
+        const el = this.labelNodes.get(`mission-${mission.id}`);
+        if (el) el.style.display = "none";
+      }
+    }
   }
 }
 
@@ -1341,6 +1404,10 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   let bottom = h - pad;
   const topbar = document.querySelector(".topbar");
   if (topbar) top = Math.max(top, topbar.getBoundingClientRect().bottom + (w < 860 ? 18 : 8));
+  const scrubber = document.getElementById("time-scrubber");
+  if (scrubber && !scrubber.hidden) {
+    top = Math.max(top, scrubber.getBoundingClientRect().bottom + 6);
+  }
   const player = document.getElementById("player");
   if (player) bottom = Math.min(bottom, player.getBoundingClientRect().top - 6);
   const mobile = document.getElementById("mobile-bar");

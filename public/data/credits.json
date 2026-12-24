@@ -125,6 +125,15 @@
       "license": "not stated in checked sources",
       "url": "https://eyes.nasa.gov/dsn/data/dsn.xml",
       "status": "Optional; often no lunar spacecraft is being tracked"
+    },
+    {
+      "id": "lunar_landing_sites",
+      "name": "Verified lunar landing sites and upcoming geophysics mission pins",
+      "used_for": "Optional Landing Sites & Missions globe layer",
+      "credit": "NASA NSSDCA (David R. Williams) anthropogenic sites table; LROC / Wagner et al. 2017 Apollo coordinates; NASA Artemis III candidate-region announcement (Oct 2024)",
+      "license": "Public (NASA); cite NSSDCA and LROC",
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
+      "status": "Historic lander coordinates plus upcoming FSS and Artemis III planning pins"
     }
   ],
   "libraries": [

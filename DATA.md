@@ -77,6 +77,7 @@ Kaguya tracks are `[lat_deg, lon_east_0_360_deg, dist_km_from_segment_start]`. D
 ## DSN, provenance, tour, and credits
 
 - `dsn_config.json` — CORS-verified NASA DSN Now endpoint, 60 s poll, idle message, and the six lunar target codes `LRO`, `KPLO`, `THB`, `THC`, `CAPS`, `CH2O`.
-- `provenance.json` — machine-verifiable provenance for 12 dataset families, with raw MD5 and shipped SHA-256 checksums. Includes the Weber et al. (2011) / Garcia et al. (2011) velocity model used for cutaway layers and predicted P/S travel times (not raw seismic picks).
-- `tour.json` — seven guided stops. `event_id` values match catalog ids. The radar stop uses `radar_id` `ce4_lpr`. Kaguya LRS is linked from Layers and Credits.
+- `provenance.json` — machine-verifiable provenance for 13 dataset families, with raw MD5 and shipped SHA-256 checksums. Includes the Weber et al. (2011) / Garcia et al. (2011) velocity model used for cutaway layers and predicted P/S travel times (not raw seismic picks).
+- `missions.json` — schema `live-moon/missions/v1`. Historic surface landings and upcoming geophysics pins. Latitude planetocentric; longitude east-positive 0–360°. Toggle from Layers: Landing Sites & Missions.
+- `tour.json` — ten guided stops covering Sprints 1–5. `event_id` values match catalog ids. Radar uses `radar_id` `ce4_lpr`; Kaguya uses `kaguya_id`; GRAIL profiles use `transect_id`.
 - `credits.json` — datasets, libraries, badges, and the honesty note rendered in the Credits modal.

@@ -10,6 +10,7 @@ import {
   loadEphem,
   loadKaguyaLrs,
   loadLegend,
+  loadMissions,
   loadProvenance,
   loadRadar,
   loadTour,
@@ -34,6 +35,16 @@ import {
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView, type DockMode } from "./seismogram";
 import { TransectPanel } from "./ui/transectPanel";
+import {
+  advancePlay,
+  clampToWindow,
+  liveBadgeCopy,
+  parseEphemWindow,
+  stepByMs,
+  TimeScrubber,
+  type EphemWindow,
+  type PlaySpeed,
+} from "./ui/timeScrubber";
 import type {
   CreditsFile,
   DsnConfig,
@@ -41,6 +52,8 @@ import type {
   GravityLegend,
   KaguyaLrs,
   LayerId,
+  LunarMission,
+  MissionsFile,
   MoonEvent,
   ProvenanceFile,
   RadarSection,
@@ -73,9 +86,17 @@ let provenance: ProvenanceFile | null = null;
 let legend: GravityLegend | null = null;
 let tour: TourStop[] = [];
 let credits: CreditsFile | null = null;
+let missionsFile: MissionsFile | null = null;
+let missionsOn = false;
+let selectedMission: LunarMission | null = null;
 let live = true;
 let followEarth = true;
 let currentTime = new Date();
+let ephemWindow: EphemWindow | null = null;
+let scrubPlaying = false;
+let playSpeed: PlaySpeed = 1;
+let lastFrameMs = 0;
+let timeScrubber: TimeScrubber | null = null;
 let selected: MoonEvent | null = null;
 let filter: string = "recorded";
 let query = "";
@@ -129,6 +150,7 @@ function currentShareUrl(): string {
     url.searchParams.set("a", `${transectStart.lat.toFixed(3)},${transectStart.lon.toFixed(3)}`);
     url.searchParams.set("b", `${transectEnd.lat.toFixed(3)},${transectEnd.lon.toFixed(3)}`);
   }
+  if (missionsOn) url.searchParams.set("missions", "1");
   return url.toString();
 }
 
@@ -402,10 +424,56 @@ function renderCatalog(): void {
   }
 }
 
+function applyHonestyBadge(): void {
+  const copy = liveBadgeCopy(currentTime, new Date());
+  setBadge("badge-live", copy.short, copy.long);
+  $("badge-live").classList.toggle("live", !copy.scrub);
+  $("badge-live").classList.toggle("scrub", copy.scrub);
+}
+
+function syncTimeUi(): void {
+  timeScrubber?.sync(currentTime, scrubPlaying, playSpeed);
+  const local = $("time-scrub") as HTMLInputElement | null;
+  if (local && document.activeElement !== local) {
+    local.value = currentTime.toISOString().slice(0, 16);
+  }
+  $("btn-live").classList.toggle("active", live);
+  $("btn-event-time").classList.toggle("active", !live && Boolean(selected?.time) && currentTime.toISOString() === new Date(selected!.time).toISOString());
+}
+
+function setClock(date: Date, opts: { live?: boolean; follow?: boolean } = {}): void {
+  currentTime = date;
+  live = opts.live ?? false;
+  if (opts.follow != null) setFollowEarth(opts.follow);
+  else if (!live) setFollowEarth(false);
+  if (live) scrubPlaying = false;
+  syncTimeUi();
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function snapLiveNow(): void {
+  scrubPlaying = false;
+  live = true;
+  currentTime = new Date();
+  setFollowEarth(true);
+  syncTimeUi();
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function scrubTo(date: Date): void {
+  const ms = ephemWindow ? clampToWindow(date.getTime(), ephemWindow) : date.getTime();
+  scrubPlaying = false;
+  setClock(new Date(ms), { live: false, follow: false });
+}
+
 function updateAstroHud(): void {
   const state = computeLunarState(currentTime);
+  const badge = liveBadgeCopy(currentTime, new Date());
   setText("phase-readout", `${state.phaseName} · ${(state.phaseFraction * 100).toFixed(1)}% lit`);
-  setText("clock-readout", `${currentTime.toISOString().replace(".000", "")} · ${live ? "Live" : "Scrubbed"}`);
+  setText(
+    "clock-readout",
+    `${currentTime.toISOString().replace(".000", "")} · ${badge.scrub ? "TIME-SCRUB" : "Live"}`,
+  );
   $("astro-kv").innerHTML = `
     <dt>Sub-solar</dt><dd>${formatLat(state.subSolarLat)} ${formatLon(state.subSolarLon)}</dd>
     <dt>Sub-Earth</dt><dd>${formatLat(state.subEarthLat)} ${formatLon(state.subEarthLon)}</dd>
@@ -414,11 +482,8 @@ function updateAstroHud(): void {
     <dt>Textures</dt><dd>${scene.textureNote}</dd>
   `;
   if (librationOpen) renderLibrationPanel(state);
-  setBadge(
-    "badge-live",
-    live ? "Live" : "Scrubbed",
-    live ? "Live · astronomy-engine" : "Scrubbed · astronomy-engine",
-  );
+  applyHonestyBadge();
+  timeScrubber?.sync(currentTime, scrubPlaying, playSpeed);
   scene.applyAstronomy(state, followEarth);
   scene.updateSpacecraft(currentTime);
 }
@@ -633,6 +698,55 @@ function closeRadarPanel(): void {
   renderRadarPanel();
 }
 
+function setMissionsVisible(on: boolean): void {
+  missionsOn = on;
+  const toggle = document.getElementById("toggle-missions") as HTMLInputElement | null;
+  if (toggle) toggle.checked = on;
+  scene.setMissionsVisible(on);
+  if (!on) closeMissionCard();
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function closeMissionCard(): void {
+  selectedMission = null;
+  $("mission-card").hidden = true;
+}
+
+function showMissionCard(mission: LunarMission, fly: boolean): void {
+  selectedMission = mission;
+  $("mission-card").hidden = false;
+  setText("mission-kicker", mission.kind === "upcoming_geophysics" ? "Upcoming · planning pin" : "Historic landing site");
+  setText("mission-title", mission.name);
+  setText(
+    "mission-meta",
+    `${mission.agency} · ${mission.date} · ${mission.site} · ${mission.lat.toFixed(3)}°, ${mission.lon.toFixed(3)}°E`,
+  );
+  setText("mission-notes", mission.notes);
+  $("inspect").textContent = `${mission.name}: ${mission.notes}`;
+  if (fly) {
+    setFollowEarth(false);
+    scene.flyToLatLon(mission.lat, mission.lon, mission.lat < -70 ? 1.85 : 2.05);
+  }
+}
+
+async function closeTourConflicts(stop: TourStop): Promise<void> {
+  setLibrationOpen(false);
+  timeScrubber?.setOpen(false);
+  closeMissionCard();
+  ($("audit") as HTMLDialogElement).close();
+  ($("credits") as HTMLDialogElement).close();
+  if (isMobileLayout()) {
+    setLayersOpen(false);
+    setCatalogOpen(false);
+  }
+  if (!stop.radar_id && radarOn) await setRadarVisible(false, false);
+  if (!stop.kaguya_id && kaguyaOn) await setKaguyaVisible(false);
+  if (!stop.transect_id && transectId) clearTransect();
+  if (!stop.event_id) {
+    setDockMode("waveform");
+  }
+}
+
 function collapseRadarPanel(collapsed: boolean): void {
   radarPanelCollapsed = collapsed;
   renderRadarPanel();
@@ -683,6 +797,7 @@ function renderTour(): void {
   const next = $("btn-tour-next") as HTMLButtonElement;
   const prev = $("btn-tour-prev") as HTMLButtonElement;
   const exit = $("btn-tour-exit") as HTMLButtonElement;
+  document.body.classList.toggle("tour-active", tourActive);
   prev.disabled = tourActive && tourIndex <= 0;
   if (!tourActive) {
     next.disabled = false;
@@ -714,29 +829,48 @@ async function applyTourStop(index: number): Promise<void> {
   tourIndex = index;
   const stop = tour[tourIndex];
   renderTour();
+  await closeTourConflicts(stop);
   const layerBtn = document.querySelector<HTMLButtonElement>(`#layer-switch button[data-layer="${stop.layer}"]`);
   layerBtn?.click();
   const cut = stop.cutaway ? 0.72 : 0;
   ($("cutaway") as HTMLInputElement).value = String(cut);
   scene.setCutaway(cut);
-  setFollowEarth(false);
-  live = true;
+  renderInteriorLegend();
+  snapLiveNow();
+  setFollowEarth(Boolean(stop.follow_earth));
   if (stop.event_id) {
     const event = catalog.events.find((e) => e.id === stop.event_id);
     if (event) await selectEvent(event, false);
   } else {
     clearSelectedEvent();
   }
-  await setRadarVisible(Boolean(stop.radar_id), Boolean(stop.radar_id));
-  if (!stop.radar_id && kaguyaOn) await setKaguyaVisible(false);
-  if (!(stop.radar_id && radar)) {
+  if (stop.dock === "spectrogram" || stop.dock === "moveout" || stop.dock === "waveform") {
+    setDockMode(stop.dock);
+  }
+  if (stop.rays) {
+    raysOn = true;
+    ($("toggle-rays") as HTMLInputElement).checked = true;
+    scene.setRaysEnabled(true);
+  }
+  setMissionsVisible(Boolean(stop.missions));
+  if (stop.radar_id) await setRadarVisible(true, true);
+  else if (stop.kaguya_id) await setKaguyaVisible(true, stop.kaguya_id);
+  if (stop.transect_id === "imbrium" || stop.transect_id === "orientale" || stop.transect_id === "spa" || stop.transect_id === "dichotomy") {
+    const preset = presetById(stop.transect_id);
+    if (preset) await applyTransect(preset.id, preset.start, preset.end, true);
+  } else if (!stop.radar_id && !stop.kaguya_id) {
     scene.flyToLatLon(stop.lat, stop.lon, cameraDistanceForAltitude(stop.camera_alt_km));
+  }
+  if (stop.missions) {
+    const fss = missionsFile?.missions.find((m) => m.id === "fss");
+    if (fss) showMissionCard(fss, false);
   }
   history.replaceState(null, "", currentShareUrl());
 }
 
 function exitTour(): void {
   tourActive = false;
+  document.body.classList.remove("tour-active");
   renderTour();
   history.replaceState(null, "", currentShareUrl());
 }
@@ -824,28 +958,49 @@ function openAuditDrawer(): void {
 }
 
 function bindUi(): void {
-  $("btn-live").addEventListener("click", () => {
-    live = true;
-    setFollowEarth(true);
-    $("btn-live").classList.add("active");
-    $("btn-event-time").classList.remove("active");
+  timeScrubber = new TimeScrubber($("time-scrubber"), {
+    onScrub: (date) => scrubTo(date),
+    onLiveNow: () => snapLiveNow(),
+    onPlayToggle: () => {
+      if (live) {
+        live = false;
+        if (ephemWindow) currentTime = new Date(clampToWindow(currentTime.getTime(), ephemWindow));
+      }
+      scrubPlaying = !scrubPlaying;
+      setFollowEarth(false);
+      syncTimeUi();
+    },
+    onSpeed: (speed) => {
+      playSpeed = speed;
+      syncTimeUi();
+    },
+    onStepHours: (hours) => {
+      if (!ephemWindow) return;
+      const base = clampToWindow(currentTime.getTime(), ephemWindow);
+      scrubTo(new Date(stepByMs(base, hours * 3600 * 1000, ephemWindow)));
+    },
   });
+  $("btn-time").addEventListener("click", () => {
+    const open = !timeScrubber?.isOpen();
+    timeScrubber?.setOpen(open);
+    if (open) timeScrubber?.sync(currentTime, scrubPlaying, playSpeed);
+  });
+  $("btn-live").addEventListener("click", () => snapLiveNow());
   $("btn-event-time").addEventListener("click", () => {
     if (!selected?.time) return;
-    live = false;
-    setFollowEarth(false);
-    currentTime = new Date(selected.time);
-    $("btn-event-time").classList.add("active");
-    $("btn-live").classList.remove("active");
+    scrubPlaying = false;
+    setClock(new Date(selected.time), { live: false, follow: false });
   });
   $("time-scrub").addEventListener("change", (ev) => {
     const value = (ev.target as HTMLInputElement).value;
     if (!value) return;
-    live = false;
-    setFollowEarth(false);
-    currentTime = new Date(value);
-    $("btn-live").classList.remove("active");
+    scrubPlaying = false;
+    setClock(new Date(value), { live: false, follow: false });
   });
+  $("toggle-missions").addEventListener("change", (ev) => {
+    setMissionsVisible((ev.target as HTMLInputElement).checked);
+  });
+  $("btn-mission-close").addEventListener("click", () => closeMissionCard());
   $("layer-switch").addEventListener("click", async (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     if (!btn?.dataset.layer) return;
@@ -1034,6 +1189,10 @@ function bindUi(): void {
       const craft = ephem?.craft.find((c) => c.key === pick.id);
       if (craft) $("inspect").textContent = `${craft.name} (${craft.id}): ${pick.detail}`;
     }
+    if (pick.kind === "mission") {
+      const mission = missionsFile?.missions.find((m) => m.id === pick.id);
+      if (mission) showMissionCard(mission, true);
+    }
   });
   window.addEventListener("resize", () => {
     scene.resize();
@@ -1058,10 +1217,12 @@ async function applyQuery(): Promise<void> {
   }
   const t = q.get("t");
   if (t) {
+    scrubPlaying = false;
     live = false;
     setFollowEarth(true);
     currentTime = new Date(t);
   }
+  if (q.get("missions") === "1") setMissionsVisible(true);
   const eventId = q.get("event");
   if (eventId) {
     const resolved = resolveEventId(eventId);
@@ -1098,7 +1259,20 @@ function replayProgress(now: number): number {
 }
 
 function frame(now: number): void {
+  const dt = lastFrameMs ? now - lastFrameMs : 0;
+  lastFrameMs = now;
   if (live) currentTime = new Date();
+  else if (scrubPlaying && ephemWindow) {
+    const inside =
+      currentTime.getTime() >= ephemWindow.startMs - 1000 && currentTime.getTime() <= ephemWindow.endMs + 1000;
+    if (!inside) {
+      scrubPlaying = false;
+    } else {
+      const next = advancePlay(currentTime.getTime(), dt, playSpeed, ephemWindow);
+      currentTime = new Date(next.ms);
+      if (next.hitEnd) scrubPlaying = false;
+    }
+  }
   updateAstroHud();
   if (replaying && selected) {
     const p = replayProgress(now);
@@ -1127,7 +1301,14 @@ async function boot(): Promise<void> {
   legend = await loadLegend();
   tour = await loadTour();
   credits = await loadCredits();
+  missionsFile = await loadMissions();
+  if (missionsFile) scene.setMissions(missionsFile.missions);
+  scene.setMissionsVisible(false);
   scene.setSpacecraft(ephem);
+  if (ephem) {
+    ephemWindow = parseEphemWindow(ephem.window);
+    timeScrubber?.setWindow(ephemWindow);
+  }
   await scene.loadTextures();
   catalog = await catalogPromise;
   catalogReady = true;
@@ -1172,6 +1353,12 @@ async function boot(): Promise<void> {
     transect: () => transectId,
     transectSamples: () => transectSamples.length,
     librationOpen: () => librationOpen,
+    missionsOn: () => missionsOn,
+    timeScrub: () => liveBadgeCopy(currentTime, new Date()).scrub,
+    clock: () => currentTime.toISOString(),
+    live: () => live,
+    badge: () => liveBadgeCopy(currentTime, new Date()).long,
+    mission: () => selectedMission?.id ?? null,
   };
 }
 

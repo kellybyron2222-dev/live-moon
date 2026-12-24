@@ -1,6 +1,6 @@
 {
  "schema": "live-moon/provenance/v1",
- "generated_utc": "2026-12-23T23:32:02Z",
+ "generated_utc": "2026-12-24T00:23:12Z",
  "generator": "pipeline/16_build_provenance.py",
  "purpose": "Full auditability of every dataset: origin, sources, retrieval, checksums, processing, verification and caveats (requested by Byron Kelly; post-MVP feature).",
  "checksum_policy": {
@@ -1733,6 +1733,47 @@
     "Weber et al. (2011) and Garcia et al. (2011) report different core-radius estimates (about 330 km versus 380 km); this display uses the Weber radii specified for the cutaway.",
     "Crustal Vp/Vs are shown as published ranges; the ray tracer uses representative mid-range crustal velocities."
    ]
+  },
+  {
+   "id": "lunar_landing_sites",
+   "name": "Verified lunar landing sites and upcoming geophysics mission pins",
+   "status": "historic",
+   "agency_and_citation": "NASA NSSDCA Table of Anthropogenic Impacts and Spacecraft on the Moon (David R. Williams); Apollo LM coordinates from LROC / Wagner et al. 2017 as tabulated by NSSDCA lunar_sites.html. Artemis III candidate regions: NASA HQ, 28 Oct 2024. FSS Schr\u00f6dinger planning coordinate from published FSS landing-site studies.",
+   "source_urls": [
+    "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
+    "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html",
+    "https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/"
+   ],
+   "retrieved_utc": "2026-12-24T00:40:00Z",
+   "retrieved_note": "Coordinates transcribed from the NSSDCA tables fetched 2026-12-24; no raw shapefile is shipped.",
+   "raw_files": [],
+   "shipped_files": [
+    {
+     "path": "public/data/missions.json",
+     "bytes": 8367,
+     "sha256": "a3f5f4488dd3bb1c3831721b4ef4e74b2eecf3a06076c3dca39ff5a1637649cf"
+    }
+   ],
+   "pipeline_scripts": [],
+   "coordinate_convention": "Planetocentric latitude, east-positive longitude stored as 0..360. Frame: DE421 mean Earth/polar axis, matching the rest of the app.",
+   "processing_steps": [
+    "Collect LROC-imaged lander coordinates from the NSSDCA anthropogenic-sites table (updated 2025-08-13).",
+    "Convert west longitudes to east-positive 0..360.",
+    "Attach agency, landing/target date, and concise geophysics notes (ALSEP/PSE, Yutu-2 LPR, ILSA, FSS, Artemis III candidate region).",
+    "Upcoming pins are planning locations, not flown landings."
+   ],
+   "verification_checks": [
+    "Apollo 11 LM 0.67416 N, 23.47314 E matches NSSDCA lunar_sites.html / lunar_artifact_impacts.html.",
+    "Chang'e-4 45.4561 S, 177.5885 E matches the Chang'e-4 LPR landing origin already shipped in radar/ce4_lpr.json.",
+    "Blue Ghost Mission 1 18.562 N, 61.810 E (Mare Crisium, 2 March 2025) matches NSSDCA.",
+    "All stored longitudes are in 0..360 and latitudes in -90..+90."
+   ],
+   "caveats": [
+    "Pins are published coordinates, typically ~0.001 deg (~30 m) for LROC-imaged landers; Artemis III and FSS pins are planning/candidate locations.",
+    "Chang'e-4 notes mention Yutu-2 500 MHz LPR; the shipped globe radar curtain is the processed 60 MHz low-frequency section.",
+    "No seismometer is operating on the Moon. Chandrayaan-3 ILSA data are not shipped (restricted / HTTP 403).",
+    "FSS delivery lander is TBD after the 2026 Draper CLPS contract change; the pin is a Schr\u00f6dinger Basin planning coordinate."
+   ]
   }
  ],
  "other_shipped_files": {
@@ -1740,13 +1781,13 @@
   "files": [
    {
     "path": "public/data/credits.json",
-    "bytes": 8839,
-    "sha256": "0db0c0188460c241cb61132b4dbf4814de937756a960073ed7dc93bb40ad034a"
+    "bytes": 9457,
+    "sha256": "794e94d1655a9555926325e9462f296b2834e560ceb665acc2342c929c8c1ac8"
    },
    {
     "path": "public/data/tour.json",
-    "bytes": 5065,
-    "sha256": "86a219733fe0725d22cbe9d5b0ae6dffe631d74b19295d34a19c21d487b7211a"
+    "bytes": 6261,
+    "sha256": "466ab6cc2b200a9c03453a522bcdb653131391fb525a0ef87c5c4222382f9bc3"
    }
   ]
  },

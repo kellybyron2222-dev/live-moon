@@ -6,6 +6,8 @@ import type {
   GravityLegend,
   KaguyaLrs,
   LegendSpec,
+  LunarMission,
+  MissionsFile,
   MoonEvent,
   ProvenanceFile,
   RadarSection,
@@ -509,6 +511,23 @@ export async function loadLegend(): Promise<GravityLegend | null> {
 export async function loadTour(): Promise<TourStop[]> {
   const tour = await fetchJson<TourStop[]>("tour.json");
   return Array.isArray(tour) ? tour : [];
+}
+
+export async function loadMissions(): Promise<MissionsFile | null> {
+  const raw = await fetchJson<MissionsFile>("missions.json");
+  if (raw?.schema !== "live-moon/missions/v1" || !Array.isArray(raw.missions)) return null;
+  const missions: LunarMission[] = raw.missions.filter(
+    (m) =>
+      typeof m.id === "string" &&
+      typeof m.lat === "number" &&
+      typeof m.lon === "number" &&
+      m.lat >= -90 &&
+      m.lat <= 90 &&
+      m.lon >= 0 &&
+      m.lon < 360,
+  );
+  if (!missions.length) return null;
+  return { ...raw, missions };
 }
 
 export async function loadCredits(): Promise<CreditsFile | null> {
