@@ -2,6 +2,7 @@ import { catalogArrival } from "./geophysics/arrivals";
 import { epicentralDistance, predictArrivals } from "./geophysics/interior";
 import { computeStft, dbToUnit, infernoRgb, type StftResult } from "./geophysics/stft";
 import { maxCurveTimeS, travelTimeAtDelta, travelTimeCurve, type TravelTimeCurve } from "./geophysics/travelTime";
+import { staggerLabelOffsets, travelDeltaMax } from "./ui/travelPlot";
 import type { MoonEvent, Station, TraceFile } from "./types";
 
 export type DockMode = "waveform" | "spectrogram" | "moveout" | "traveltime";
@@ -28,6 +29,7 @@ export class SeismogramView {
   private spectrogramImage: ImageData | null = null;
   private showPredictedArrivals = true;
   private hoverStation: string | null = null;
+  private travelFull180 = false;
   private pCurve: TravelTimeCurve | null = null;
   private sCurve: TravelTimeCurve | null = null;
   private travelMarkers: Array<{
@@ -60,6 +62,15 @@ export class SeismogramView {
 
   predictedArrivalsVisible(): boolean {
     return this.showPredictedArrivals;
+  }
+
+  setTravelFull180(on: boolean): void {
+    this.travelFull180 = on;
+    this.draw();
+  }
+
+  travelFull180Visible(): boolean {
+    return this.travelFull180;
   }
 
   setMode(mode: DockMode): void {
@@ -477,8 +488,8 @@ export class SeismogramView {
   private ensureTravelCurves(): void {
     const depth = this.event?.depthKm ?? 0;
     if (this.pCurve && this.pCurve.depthKm === depth && this.sCurve) return;
-    this.pCurve = travelTimeCurve("P", depth, 1);
-    this.sCurve = travelTimeCurve("S", depth, 1);
+    this.pCurve = travelTimeCurve("P", depth, 0.25);
+    this.sCurve = travelTimeCurve("S", depth, 0.25);
   }
 
   private rebuildTravelMarkers(): void {
@@ -506,21 +517,33 @@ export class SeismogramView {
     }
   }
 
-  private travelPlotBox(): { left: number; top: number; plotW: number; plotH: number; tMax: number } {
+  private travelPlotBox(): { left: number; top: number; plotW: number; plotH: number; tMax: number; deltaMax: number } {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const left = 52;
     const right = 16;
     const top = 22;
-    const bottom = 28;
+    const bottom = 36;
     this.ensureTravelCurves();
-    const tMax = Math.max(60, maxCurveTimeS([this.pCurve!, this.sCurve!]) * 1.08);
+    this.rebuildTravelMarkers();
+    const deltaMax = travelDeltaMax(
+      this.travelMarkers.map((marker) => marker.deltaDeg),
+      this.travelFull180,
+    );
+    const visibleTimes: number[] = [];
+    for (const curve of [this.pCurve!, this.sCurve!]) {
+      for (const sample of curve.samples) {
+        if (sample.timeS != null && sample.deltaDeg <= deltaMax) visibleTimes.push(sample.timeS);
+      }
+    }
+    const tMax = Math.max(60, (visibleTimes.length ? Math.max(...visibleTimes) : maxCurveTimeS([this.pCurve!, this.sCurve!])) * 1.08);
     return {
       left,
       top,
       plotW: Math.max(8, w - left - right),
       plotH: Math.max(8, h - top - bottom),
       tMax,
+      deltaMax,
     };
   }
 
@@ -535,7 +558,7 @@ export class SeismogramView {
     let best: string | null = null;
     let bestD = 18 * dpr;
     for (const marker of this.travelMarkers) {
-      const mx = box.left + (marker.deltaDeg / 180) * box.plotW;
+      const mx = box.left + (marker.deltaDeg / box.deltaMax) * box.plotW;
       const times = [marker.pTheo, marker.sTheo, marker.pObs, marker.sObs].filter((v): v is number => v != null);
       for (const t of times) {
         const my = box.top + (1 - t / box.tMax) * box.plotH;
@@ -566,9 +589,9 @@ export class SeismogramView {
     ctx.strokeRect(box.left, box.top, box.plotW, box.plotH);
     ctx.fillStyle = "#93a6b8";
     ctx.font = `${Math.max(10, h * 0.055)}px ui-monospace, monospace`;
-    ctx.fillText("T–Δ  Weber/Garcia Tau-p  ·  0–180°", box.left, 14);
+    ctx.fillText(`T–Δ  Weber/Garcia Tau-p  ·  0–${box.deltaMax.toFixed(0)}°`, box.left, 14);
     ctx.fillText("0°", box.left, h - 8);
-    ctx.fillText("180°", box.left + box.plotW - 36, h - 8);
+    ctx.fillText(`${box.deltaMax.toFixed(0)}°`, box.left + box.plotW - 36, h - 8);
     ctx.fillText(`${box.tMax.toFixed(0)} s`, 6, box.top + 10);
     ctx.fillText("0 s", 6, box.top + box.plotH);
 
@@ -580,7 +603,11 @@ export class SeismogramView {
           started = false;
           continue;
         }
-        const x = box.left + (sample.deltaDeg / 180) * box.plotW;
+        if (sample.deltaDeg > box.deltaMax + 0.01) {
+          started = false;
+          continue;
+        }
+        const x = box.left + (sample.deltaDeg / box.deltaMax) * box.plotW;
         const y = box.top + (1 - sample.timeS / box.tMax) * box.plotH;
         if (!started) {
           ctx.moveTo(x, y);
@@ -604,8 +631,11 @@ export class SeismogramView {
       return;
     }
 
-    for (const marker of this.travelMarkers) {
-      const x = box.left + (marker.deltaDeg / 180) * box.plotW;
+    const labelTiers = staggerLabelOffsets(
+      this.travelMarkers.map((marker) => box.left + (marker.deltaDeg / box.deltaMax) * box.plotW),
+    );
+    this.travelMarkers.forEach((marker, index) => {
+      const x = box.left + (marker.deltaDeg / box.deltaMax) * box.plotW;
       const plotMark = (timeS: number | null, color: string, filled: boolean) => {
         if (timeS == null) return;
         const y = box.top + (1 - timeS / box.tMax) * box.plotH;
@@ -626,8 +656,8 @@ export class SeismogramView {
       plotMark(marker.sObs, "#ffd7c8", false);
       ctx.fillStyle = "#d5e4ef";
       ctx.font = `${Math.max(10, h * 0.06)}px ui-monospace, monospace`;
-      ctx.fillText(marker.station, x + 5, box.top + box.plotH - 6);
-    }
+      ctx.fillText(marker.station, x + 5, box.top + box.plotH - 6 - labelTiers[index] * 12);
+    });
 
     const hover = this.travelMarkers.find((marker) => marker.station === this.hoverStation);
     if (hover) {

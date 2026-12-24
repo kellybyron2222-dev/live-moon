@@ -157,7 +157,7 @@ export function mobileTabNodes(tab: MobileTab): HTMLElement[] {
     const player = byId("player");
     const core = byId("seismic-core");
     const eventActive = Boolean(player?.querySelector("#player-title")?.textContent && player.querySelector("#player-title")?.textContent !== "No event selected");
-    return (eventActive ? [player, core] : [core, player]).filter((el): el is HTMLElement => Boolean(el));
+    return (eventActive ? [player, core] : [core]).filter((el): el is HTMLElement => Boolean(el));
   }
   if (tab === "gravity") {
     return [byId("gravity-block"), byId("gravity-transect"), byId("transect-panel")].filter(
@@ -170,5 +170,5 @@ export function mobileTabNodes(tab: MobileTab): HTMLElement[] {
   if (tab === "tour") {
     return [byId("tour")].filter((el): el is HTMLElement => Boolean(el));
   }
-  return [byId("time-scrubber")].filter((el): el is HTMLElement => Boolean(el));
+  return [byId("astro-block"), byId("time-scrubber")].filter((el): el is HTMLElement => Boolean(el));
 }

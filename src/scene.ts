@@ -42,6 +42,9 @@ import {
   nearestWithinRadius,
   rendererPixelRatio,
 } from "./ui/touchPick";
+import { fullMoonCameraDistance, orbitMinDistance } from "./ui/cameraFrame";
+import { craftSpeedKmS } from "./ui/craftKinematics";
+import { cullOverlappingLabels, labelPriority, type LabelBox } from "./ui/labelCull";
 
 export interface ScenePick {
   kind: "station" | "event" | "craft" | "mission" | "surface";
@@ -54,6 +57,7 @@ export interface CraftFix {
   key: string;
   name: string;
   altKm: number;
+  speedKmS: number | null;
   lat: number;
   lon: number;
 }
@@ -120,6 +124,9 @@ export class MoonScene {
   private catalogMissions: LunarMission[] = [];
   private labelRoot: HTMLElement;
   private labelNodes = new Map<string, HTMLElement>();
+  private hoveredLabelId: string | null = null;
+  private selectedLabelId: string | null = null;
+  private tourLabelIds = new Set<string>();
   private craftViews: CraftView[] = [];
   private eventBatches: EventBatch[] = [];
   private raycaster = new THREE.Raycaster();
@@ -165,7 +172,7 @@ export class MoonScene {
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.minDistance = 1.12;
+    this.controls.minDistance = orbitMinDistance(typeof window !== "undefined" && isMobileLayout());
     this.controls.maxDistance = 16;
     this.controls.target.set(0, 0, 0);
     this.applyInputProfile();
@@ -459,6 +466,7 @@ export class MoonScene {
         key: view.data.key,
         name: view.data.name,
         altKm: r - MOON_RADIUS_KM,
+        speedKmS: craftSpeedKmS(view.data, unix),
         lat: ll.lat,
         lon: ll.lon,
       });
@@ -901,13 +909,47 @@ export class MoonScene {
     uniforms.uSunDir.value.set(state.sunDirThree.x, state.sunDirThree.y, state.sunDirThree.z);
     if (followEarth && !this.fly) {
       const dir = new THREE.Vector3(state.earthDirThree.x, state.earthDirThree.y, state.earthDirThree.z);
-      this.camera.position.copy(dir.multiplyScalar(2.85));
+      this.camera.position.copy(dir.multiplyScalar(this.overviewDistance()));
       this.controls.target.set(0, 0, 0);
     }
   }
 
+  overviewDistance(): number {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1280);
+    const h = canvas.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
+    return fullMoonCameraDistance(w / Math.max(h, 1));
+  }
+
+  setLabelFocus(hovered: string | null, selected: string | null, tourIds: string[] = []): void {
+    this.hoveredLabelId = hovered;
+    this.selectedLabelId = selected;
+    this.tourLabelIds = new Set(tourIds);
+  }
+
+  screenOfWorld(pos: THREE.Vector3): { x: number; y: number } | null {
+    const canvas = this.renderer.domElement;
+    const projected = pos.clone().project(this.camera);
+    if (projected.z > 1) return null;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + (projected.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-projected.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+
+  screenOfStation(id: string): { x: number; y: number } | null {
+    const marker = this.stations.children.find((child) => child.userData.id === id);
+    return marker ? this.screenOfWorld(marker.position) : null;
+  }
+
+  screenOfCraft(key: string): { x: number; y: number } | null {
+    const view = this.craftViews.find((item) => item.data.key === key && item.marker.visible);
+    return view ? this.screenOfWorld(view.marker.position) : null;
+  }
+
   flyToLatLon(lat: number, lon: number, distance = 2.15): void {
-    this.controls.minDistance = 1.12;
+    this.controls.minDistance = orbitMinDistance(typeof window !== "undefined" && isMobileLayout());
     const dir = latLonToScene(lat, lon, 1).normalize();
     this.startFly(dir.multiplyScalar(distance), new THREE.Vector3(0, 0, 0));
   }
@@ -1216,7 +1258,7 @@ export class MoonScene {
     const dist = mobile ? distance * 1.2 : distance;
     const cameraPos = mid.clone().addScaledVector(viewDir, dist);
     const target = mid.clone();
-    this.controls.minDistance = 0.18;
+    this.controls.minDistance = orbitMinDistance(mobile, true);
     this.placeCurtainInSafeViewport(cameraPos, target, fitPoints, viewDir);
     if (mobile) this.liftPointsIntoMobileSafeBand(cameraPos, target, fitPoints);
     this.startFly(cameraPos, target);
@@ -1353,7 +1395,7 @@ export class MoonScene {
     const dist = mobile ? distance * 1.35 : distance;
     const cameraPos = mid.clone().addScaledVector(viewDir, dist);
     const target = mid.clone();
-    this.controls.minDistance = 0.18;
+    this.controls.minDistance = orbitMinDistance(mobile, true);
     this.placeCurtainInSafeViewport(cameraPos, target, fitPoints, viewDir);
     this.startFly(cameraPos, target);
   }
@@ -1616,20 +1658,31 @@ export class MoonScene {
 
   resetView(): void {
     this.fly = null;
-    this.controls.minDistance = 1.12;
-    this.camera.position.set(0, 0.35, 3.15);
+    this.controls.minDistance = orbitMinDistance(typeof window !== "undefined" && isMobileLayout());
+    const dist = this.overviewDistance();
+    this.camera.position.set(0, 0.12 * dist, dist);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
   }
 
   applyInputProfile(): void {
     const touch = isTouchUi();
+    const mobile = typeof window !== "undefined" && isMobileLayout();
     this.controls.enableDamping = true;
     this.controls.dampingFactor = touch ? 0.08 : 0.05;
     this.controls.rotateSpeed = touch ? 0.62 : 1;
     this.controls.zoomSpeed = touch ? 0.88 : 1;
     this.controls.enablePan = !touch;
+    if (mobile) this.controls.minDistance = Math.max(this.controls.minDistance, orbitMinDistance(true, true));
+    else if (this.controls.minDistance < 1.12) this.controls.minDistance = Math.max(this.controls.minDistance, 0.18);
     this.renderer.setPixelRatio(rendererPixelRatio(window.devicePixelRatio || 1, touch));
+  }
+
+  private craftPickDetail(id: string, altKm: number, ll: { lat: number; lon: number }): string {
+    const fix = this.craftFixes.find((item) => item.key === id);
+    const speed = fix?.speedKmS;
+    const speedText = speed == null ? "speed unavailable" : `${speed.toFixed(2)} km/s`;
+    return `alt ${altKm.toFixed(0)} km · ${speedText} · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`;
   }
 
   resize(): void {
@@ -1675,7 +1728,7 @@ export class MoonScene {
         kind: "craft",
         id: data.id,
         label: craft?.data.name ?? data.id,
-        detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+        detail: this.craftPickDetail(data.id, alt, ll),
       };
     }
     if (data.kind === "mission") {
@@ -1755,7 +1808,7 @@ export class MoonScene {
         kind: "craft",
         id: data.id,
         label: craft?.data.name ?? data.id,
-        detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+        detail: this.craftPickDetail(data.id, alt, ll),
       });
     }
     if (this.missionsGroup.visible) {
@@ -1786,6 +1839,10 @@ export class MoonScene {
       if (u >= 1) this.fly = null;
     }
     this.controls.update();
+    if (typeof window !== "undefined" && isMobileLayout()) {
+      const dist = this.camera.position.length();
+      if (dist < this.controls.minDistance) this.camera.position.setLength(this.controls.minDistance);
+    }
     if (this.cutaway > 0.01 || (this.raysEnabled && this.selectedEvent)) this.syncClipPlane();
     else {
       const uniforms = moonUniforms(this.material);
@@ -1952,7 +2009,15 @@ export class MoonScene {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const safe = labelSafeRect(w, h);
-    const project = (pos: THREE.Vector3, el: HTMLElement | undefined, visible: boolean, requireFacing = true) => {
+    const placed: Array<LabelBox & { el: HTMLElement }> = [];
+    const project = (
+      id: string,
+      pos: THREE.Vector3,
+      el: HTMLElement | undefined,
+      visible: boolean,
+      kind: "station" | "craft" | "mission" | "other",
+      requireFacing = true,
+    ) => {
       if (!el) return;
       if (!visible) {
         el.style.display = "none";
@@ -1963,6 +2028,7 @@ export class MoonScene {
       const x = (p.x * 0.5 + 0.5) * w;
       const y = (-p.y * 0.5 + 0.5) * h;
       const facing = pos.clone().normalize().dot(this.camera.position.clone().normalize()) > 0.05;
+      el.style.display = "block";
       const lw = el.offsetWidth || 96;
       const lh = el.offsetHeight || 14;
       const nearView = x > -lw && y > -lh && x < w + lw && y < h + lh;
@@ -1972,50 +2038,77 @@ export class MoonScene {
       }
       const cx = THREE.MathUtils.clamp(x, safe.left, Math.max(safe.left, safe.right - lw));
       const cy = THREE.MathUtils.clamp(y, safe.top, Math.max(safe.top, safe.bottom - lh));
-      el.style.display = "block";
-      el.style.transform = `translate(${cx}px, ${cy}px)`;
+      placed.push({
+        id,
+        el,
+        x: cx,
+        y: cy,
+        w: lw,
+        h: lh,
+        priority: labelPriority({
+          hovered: this.hoveredLabelId === id,
+          selected: this.selectedLabelId === id,
+          tourOrRadar: this.tourLabelIds.has(id) || kind === "other" && (id.startsWith("radar-") || id.startsWith("kaguya-")),
+          kind,
+        }),
+      });
     };
 
     for (const child of this.stations.children) {
-      project(child.position, this.labelNodes.get(`station-${child.userData.id}`), true);
+      const id = `station-${child.userData.id}`;
+      project(id, child.position, this.labelNodes.get(id), true, "station");
     }
     for (const view of this.craftViews) {
+      const id = `craft-${view.data.key}`;
       project(
+        id,
         view.marker.position,
-        this.labelNodes.get(`craft-${view.data.key}`),
+        this.labelNodes.get(id),
         this.craftGroup.visible && view.marker.visible,
+        "craft",
       );
     }
     if (this.radarLabelAt) {
-      project(this.radarLabelAt, this.labelNodes.get("radar-ce4"), this.radarGroup.visible);
+      project("radar-ce4", this.radarLabelAt, this.labelNodes.get("radar-ce4"), this.radarGroup.visible, "other");
     }
     if (this.ce3LabelAt) {
-      project(this.ce3LabelAt, this.labelNodes.get("radar-ce3"), this.ce3Group.visible);
+      project("radar-ce3", this.ce3LabelAt, this.labelNodes.get("radar-ce3"), this.ce3Group.visible, "other");
     }
     if (this.ce5LabelAt) {
-      project(this.ce5LabelAt, this.labelNodes.get("radar-ce5"), this.ce5Group.visible);
+      project("radar-ce5", this.ce5LabelAt, this.labelNodes.get("radar-ce5"), this.ce5Group.visible, "other");
     }
     for (const item of this.kaguyaLabels) {
-      project(item.at, this.labelNodes.get(item.id), this.kaguyaGroup.visible);
+      project(item.id, item.at, this.labelNodes.get(item.id), this.kaguyaGroup.visible, "other");
     }
     for (const item of this.interiorLabels) {
-      project(item.at, this.labelNodes.get(item.id), false, true);
+      project(item.id, item.at, this.labelNodes.get(item.id), false, "other", true);
     }
     if (this.transectLabelAt) {
-      project(this.transectLabelAt.a, this.labelNodes.get("transect-a"), this.transectGroup.visible);
-      project(this.transectLabelAt.b, this.labelNodes.get("transect-b"), this.transectGroup.visible);
+      project("transect-a", this.transectLabelAt.a, this.labelNodes.get("transect-a"), this.transectGroup.visible, "other");
+      project("transect-b", this.transectLabelAt.b, this.labelNodes.get("transect-b"), this.transectGroup.visible, "other");
     }
     if (this.missionsGroup.visible) {
       for (const child of this.missionsGroup.children) {
         if (child.userData.kind !== "mission") continue;
         if (!(child instanceof THREE.Mesh) || child.geometry.type !== "SphereGeometry") continue;
-        project(child.position, this.labelNodes.get(`mission-${child.userData.id}`), true);
+        const id = `mission-${child.userData.id}`;
+        project(id, child.position, this.labelNodes.get(id), true, "mission");
       }
     } else {
       for (const mission of this.catalogMissions) {
         const el = this.labelNodes.get(`mission-${mission.id}`);
         if (el) el.style.display = "none";
       }
+    }
+
+    const keep = cullOverlappingLabels(placed);
+    for (const item of placed) {
+      if (!keep.has(item.id)) {
+        item.el.style.display = "none";
+        continue;
+      }
+      item.el.style.display = "block";
+      item.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
     }
   }
 }

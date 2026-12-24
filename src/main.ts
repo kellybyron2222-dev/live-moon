@@ -46,6 +46,9 @@ import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView, type DockMode } from "./seismogram";
 import { MobileShell, mobileTabNodes, type MobileTab } from "./ui/mobileShell";
 import { isTypingTarget, renderShortcutsList } from "./ui/shortcuts";
+import { catalogOnlyBadge, sortEventsRecordedFirst, stationInspectTitle } from "./ui/catalogView";
+import { trapTabKey } from "./ui/focusTrap";
+import { formatCraftTelemetry } from "./ui/craftKinematics";
 import { isMobileLayout, isTapGesture } from "./ui/touchPick";
 import { TransectPanel } from "./ui/transectPanel";
 import {
@@ -144,6 +147,15 @@ let dsnTimer = 0;
 let dockMode: DockMode = "waveform";
 let raysOn = true;
 let presentationOn = false;
+let playerCollapsed = true;
+let playerUserCollapsed = false;
+let mobileHintDismissed = false;
+let pickToastTimer = 0;
+let shortcutsReturnFocus: HTMLElement | null = null;
+let hoveredPickId: string | null = null;
+let selectedPickId: string | null = null;
+let interiorHudCollapsed = false;
+let radarLightboxOpen = false;
 let railCollapsed = false;
 let transectSliceOn = true;
 let transectId: TransectPresetId | "custom" | null = null;
@@ -312,6 +324,8 @@ function setDockMode(mode: DockMode): void {
   for (const btn of $("dock-modes").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.dock === mode);
   }
+  const fullBtn = document.getElementById("btn-travel-full");
+  if (fullBtn) fullBtn.hidden = mode !== "traveltime";
   seismogram.resize();
   if (mode === "spectrogram") void refreshSpectrogram();
   history.replaceState(null, "", currentShareUrl());
@@ -482,13 +496,14 @@ async function refreshSpectrogram(): Promise<void> {
 
 function visibleEvents(): MoonEvent[] {
   const q = query.trim().toLowerCase();
-  return catalog.events.filter((event) => {
+  const matches = catalog.events.filter((event) => {
     if (filter === "recorded" && event.recordings.length === 0) return false;
     if (filter === "multistation" && uniqueStations(event).length < 2) return false;
     if (filter !== "all" && filter !== "recorded" && filter !== "multistation" && event.type !== filter) return false;
     if (!q) return true;
     return `${event.id} ${event.name} ${event.type} ${event.cluster ?? ""}`.toLowerCase().includes(q);
   });
+  return sortEventsRecordedFirst(matches);
 }
 
 function renderCatalog(): void {
@@ -509,7 +524,9 @@ function renderCatalog(): void {
     const when = event.time ? event.time.replace("T", " ").replace("Z", " UTC") : "time unknown";
     const where = event.lat == null ? "unlocated" : `${event.lat.toFixed(2)}°, ${event.lon!.toFixed(2)}°E`;
     const multi = uniqueStations(event).length >= 2 ? ` · <span class="multi">${uniqueStations(event).length} stations</span>` : "";
-    btn.innerHTML = `${event.name}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}${multi}</span>`;
+    const catalogOnly = catalogOnlyBadge(event);
+    const badge = catalogOnly ? ` <span class="catalog-only">${catalogOnly}</span>` : "";
+    btn.innerHTML = `${event.name}${badge}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}${multi}</span>`;
     btn.addEventListener("click", () => {
       void selectEvent(event, true);
     });
@@ -578,7 +595,13 @@ function scrubTo(date: Date): void {
 function updateAstroHud(): void {
   const state = computeLunarState(currentTime);
   const badge = liveBadgeCopy(currentTime, new Date());
+  const phaseCopy = `${state.phaseName} · ${(state.phaseFraction * 100).toFixed(0)}% lit`;
   setText("phase-readout", `${state.phaseName} · ${(state.phaseFraction * 100).toFixed(1)}% lit`);
+  const phasePill = document.getElementById("mobile-phase-pill");
+  if (phasePill) {
+    phasePill.hidden = !isMobileLayout();
+    phasePill.textContent = phaseCopy;
+  }
   setText(
     "clock-readout",
     `${currentTime.toISOString().replace(".000", "")} · ${badge.scrub ? "TIME-SCRUB" : "Live"}`,
@@ -615,12 +638,17 @@ function clearSelectedEvent(): void {
   setText("trace-label", "Trace idle");
   setText("audio-label", "Audio idle");
   $("inspect").textContent = "Click a station, event, or orbiter.";
+  selectedPickId = null;
+  playerUserCollapsed = false;
+  syncPlayerChrome();
   renderCatalog();
 }
 
 async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
   selected = event;
+  playerUserCollapsed = false;
   setText("player-title", event.name);
+  syncPlayerChrome();
   if (isMobileLayout() && !tourActive) openMobileTab("seismic");
   renderCatalog();
   setText("player-kicker", `Historic · ${event.type.replaceAll("_", " ")}`);
@@ -1204,11 +1232,17 @@ function renderTour(): void {
   const next = $("btn-tour-next") as HTMLButtonElement;
   const prev = $("btn-tour-prev") as HTMLButtonElement;
   const exit = $("btn-tour-exit") as HTMLButtonElement;
+  const start = $("btn-tour-start") as HTMLButtonElement;
+  const tourEl = $("tour");
   document.body.classList.toggle("tour-active", tourActive);
+  tourEl.classList.toggle("collapsed", !tourActive);
+  start.hidden = tourActive;
+  prev.hidden = !tourActive;
+  next.hidden = !tourActive;
   prev.disabled = tourActive && tourIndex <= 0;
   if (!tourActive) {
     next.disabled = false;
-    next.textContent = "Start tour";
+    next.textContent = "Next stop";
     exit.hidden = true;
   } else if (tourIndex >= tour.length - 1) {
     next.disabled = false;
@@ -1393,11 +1427,78 @@ function setShortcutsOpen(open: boolean): void {
   shortcutsOpen = open;
   const dialog = $("shortcuts") as HTMLDialogElement;
   if (open) {
+    shortcutsReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : $("btn-shortcuts");
     $("shortcuts-body").innerHTML = renderShortcutsList();
     if (!dialog.open) dialog.showModal();
+    ($("btn-shortcuts-close") as HTMLButtonElement).focus();
   } else if (dialog.open) {
     dialog.close();
+    shortcutsReturnFocus?.focus();
+    shortcutsReturnFocus = null;
   }
+}
+
+function syncPlayerChrome(): void {
+  const mobile = isMobileLayout();
+  const collapsed = !mobile && (playerUserCollapsed || !selected);
+  playerCollapsed = collapsed;
+  $("player").classList.toggle("collapsed", collapsed);
+  document.body.classList.toggle("player-collapsed", collapsed);
+  const chip = document.getElementById("player-chip");
+  if (chip) chip.hidden = !collapsed;
+}
+
+function showPickToast(message: string): void {
+  const toast = $("pick-toast");
+  toast.hidden = false;
+  toast.textContent = message;
+  window.clearTimeout(pickToastTimer);
+  pickToastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 3200);
+}
+
+function dismissMobileHint(): void {
+  if (mobileHintDismissed) return;
+  mobileHintDismissed = true;
+  const hint = document.getElementById("mobile-hint");
+  if (!hint) return;
+  hint.classList.add("faded");
+  window.setTimeout(() => {
+    hint.hidden = true;
+  }, 360);
+}
+
+function syncMobileColdOpen(): void {
+  const mobile = isMobileLayout();
+  const hint = document.getElementById("mobile-hint");
+  const pill = document.getElementById("mobile-phase-pill");
+  if (pill) pill.hidden = !mobile;
+  if (hint) hint.hidden = !mobile || mobileHintDismissed;
+}
+
+function openRadarLightbox(): void {
+  const src = ($("radar-image") as HTMLImageElement).src;
+  if (!src) return;
+  const dialog = $("radar-lightbox") as HTMLDialogElement;
+  const img = $("radar-lightbox-image") as HTMLImageElement;
+  img.src = src;
+  img.alt = ($("radar-image") as HTMLImageElement).alt;
+  radarLightboxOpen = true;
+  if (!dialog.open) dialog.showModal();
+}
+
+function closeRadarLightbox(): void {
+  const dialog = $("radar-lightbox") as HTMLDialogElement;
+  radarLightboxOpen = false;
+  if (dialog.open) dialog.close();
+}
+
+function labelIdForPick(kind: string, id: string): string | null {
+  if (kind === "station") return `station-${id}`;
+  if (kind === "craft") return `craft-${id}`;
+  if (kind === "mission") return `mission-${id}`;
+  return null;
 }
 
 function closeOpenOverlays(): void {
@@ -1529,7 +1630,15 @@ function onGlobalKeydown(ev: KeyboardEvent): void {
       setPresentation(false);
       return;
     }
+    if (radarLightboxOpen) {
+      closeRadarLightbox();
+      return;
+    }
     closeOpenOverlays();
+    return;
+  }
+  if (shortcutsOpen && ev.key === "Tab") {
+    trapTabKey(ev, $("shortcuts"));
     return;
   }
   if (ev.key === "?" || (ev.key === "/" && ev.shiftKey)) {
@@ -1784,6 +1893,8 @@ function bindUi(): void {
   $("btn-shortcuts-close").addEventListener("click", () => setShortcutsOpen(false));
   $("shortcuts").addEventListener("close", () => {
     shortcutsOpen = false;
+    shortcutsReturnFocus?.focus();
+    shortcutsReturnFocus = null;
   });
   window.addEventListener("keydown", onGlobalKeydown);
   $("btn-credits").addEventListener("click", () => {
@@ -1792,9 +1903,49 @@ function bindUi(): void {
   });
   $("btn-audit").addEventListener("click", () => openAuditDrawer());
   $("btn-audit-close").addEventListener("click", () => ($("audit") as HTMLDialogElement).close());
+  $("btn-tour-start").addEventListener("click", () => void applyTourStop(0));
   $("btn-tour-prev").addEventListener("click", () => tourPrev());
   $("btn-tour-next").addEventListener("click", () => tourNext());
   $("btn-tour-exit").addEventListener("click", () => exitTour());
+  $("btn-player-close").addEventListener("click", () => {
+    playerUserCollapsed = true;
+    syncPlayerChrome();
+  });
+  $("player-chip").addEventListener("click", () => {
+    if (!selected) {
+      $("catalog").scrollIntoView({ block: "nearest" });
+      return;
+    }
+    playerUserCollapsed = false;
+    syncPlayerChrome();
+    seismogram.resize();
+  });
+  $("mobile-hint")?.addEventListener("click", () => dismissMobileHint());
+  $("btn-travel-full").addEventListener("click", () => {
+    const next = !seismogram.travelFull180Visible();
+    seismogram.setTravelFull180(next);
+    $("btn-travel-full").classList.toggle("active", next);
+    $("btn-travel-full").setAttribute("aria-pressed", next ? "true" : "false");
+  });
+  $("btn-radar-enlarge").addEventListener("click", () => openRadarLightbox());
+  $("btn-radar-lightbox-close").addEventListener("click", () => closeRadarLightbox());
+  $("radar-lightbox").addEventListener("click", (ev) => {
+    if (ev.target === $("radar-lightbox")) closeRadarLightbox();
+  });
+  $("btn-interior-hud-toggle").addEventListener("click", () => {
+    interiorHudCollapsed = !interiorHudCollapsed;
+    $("interior-hud").classList.toggle("collapsed", interiorHudCollapsed);
+    $("btn-interior-hud-toggle").textContent = interiorHudCollapsed ? "Show" : "Hide";
+    $("btn-interior-hud-toggle").setAttribute("aria-expanded", interiorHudCollapsed ? "false" : "true");
+  });
+  $("btn-more-astronomy")?.addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    if (isMobileLayout()) toggleMobileTab("time");
+    else setLibrationOpen(!librationOpen);
+  });
+  $("shortcuts").addEventListener("keydown", (ev) => {
+    if ((ev as KeyboardEvent).key === "Tab") trapTabKey(ev as KeyboardEvent, $("shortcuts"));
+  });
   $("btn-share").addEventListener("click", async () => {
     const link = currentShareUrl();
     try {
@@ -1811,7 +1962,6 @@ function bindUi(): void {
     }
     setLibrationOpen(!librationOpen);
   });
-  $("btn-libration").addEventListener("click", () => setLibrationOpen(!librationOpen));
   $("btn-libration-close").addEventListener("click", () => setLibrationOpen(false));
   $("transect-presets").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
@@ -1856,6 +2006,12 @@ function bindUi(): void {
   canvas.addEventListener("pointerdown", (ev) => {
     pointerDownAt = { x: ev.clientX, y: ev.clientY, t: performance.now() };
     setFollowEarth(false);
+    dismissMobileHint();
+  });
+  canvas.addEventListener("pointermove", (ev) => {
+    const pick = scene.pick(ev.clientX, ev.clientY, canvas);
+    hoveredPickId = pick && pick.kind !== "surface" ? labelIdForPick(pick.kind, pick.id) : null;
+    scene.setLabelFocus(hoveredPickId, selectedPickId);
   });
   const handleCanvasPick = (clientX: number, clientY: number) => {
     const pick = scene.pick(clientX, clientY, canvas);
@@ -1873,14 +2029,26 @@ function bindUi(): void {
       return;
     }
     if (!pick) return;
+    dismissMobileHint();
+    selectedPickId = labelIdForPick(pick.kind, pick.id);
+    scene.setLabelFocus(hoveredPickId, selectedPickId);
     $("inspect").textContent = `${pick.label}: ${pick.detail}`;
+    if (pick.kind === "station") {
+      const title = stationInspectTitle(pick.id);
+      $("inspect").textContent = `${title}: ${pick.detail}`;
+      showPickToast(title);
+    }
     if (pick.kind === "event") {
       const event = catalog.events.find((e) => e.id === pick.id);
       if (event) void selectEvent(event, true);
     }
     if (pick.kind === "craft") {
       const craft = ephem?.craft.find((c) => c.key === pick.id);
-      if (craft) $("inspect").textContent = `${craft.name} (${craft.id}): ${pick.detail}`;
+      const fix = scene.craftFixes.find((item) => item.key === pick.id);
+      const detail = fix ? formatCraftTelemetry(fix.altKm, fix.speedKmS) : pick.detail;
+      const text = craft ? `${craft.name} (${craft.id}): ${detail}` : `${pick.label}: ${detail}`;
+      $("inspect").textContent = text;
+      showPickToast(text);
     }
     if (pick.kind === "mission") {
       const mission = missionsFile?.missions.find((m) => m.id === pick.id);
@@ -1913,6 +2081,8 @@ function bindUi(): void {
   });
   window.addEventListener("resize", () => {
     syncMobileChrome();
+    syncPlayerChrome();
+    syncMobileColdOpen();
     scene.resize();
     seismogram.resize();
     transectPanel.resize();
@@ -2036,6 +2206,9 @@ function startRenderLoop(): void {
 async function boot(): Promise<void> {
   bindUi();
   syncMobileChrome();
+  syncPlayerChrome();
+  syncMobileColdOpen();
+  scene.resetView();
   seismogram.resize();
   renderInteriorLegend();
   startRenderLoop();
@@ -2114,6 +2287,11 @@ async function boot(): Promise<void> {
     presentation: () => presentationOn,
     railCollapsed: () => railCollapsed,
     curtain: () => scene.transectCurtainVisible(),
+    playerCollapsed: () => playerCollapsed,
+    tourActive: () => tourActive,
+    minDistance: () => scene.controls.minDistance,
+    stationScreen: (id: string) => scene.screenOfStation(id),
+    craftScreen: (key: string) => scene.screenOfCraft(key),
   };
 }
 

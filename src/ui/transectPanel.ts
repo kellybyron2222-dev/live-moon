@@ -244,7 +244,14 @@ export class TransectPanel {
     const moho = this.samples.map((s) => s.elevationKm - s.crustKm);
     const zMax = Math.max(...elev) + 2;
     const zMin = Math.min(...moho) - 8;
-    const exaggeration = verticalExaggeration(distMax, zMax - zMin, plotW, botH);
+    const exportPlotW = 1600 - 72 - Math.max(46, (1600 - 72) * 0.08) - Math.max(12, (1600 - 72) * 0.02);
+    const exportH = 980 - 188;
+    const exportPadT = Math.max(22, exportH * 0.09);
+    const exportGap = Math.max(16, exportH * 0.045);
+    const exportPadB = Math.max(22, exportH * 0.055);
+    const exportTopH = (exportH - exportPadT - exportPadB - exportGap) * 0.42;
+    const exportBotH = exportH - (exportPadT + exportTopH + exportGap) - exportPadB;
+    const exaggeration = verticalExaggeration(distMax, zMax - zMin, exportPlotW, exportBotH);
     this.drawFrame(
       ctx,
       h,
@@ -308,14 +315,14 @@ export class TransectPanel {
     ctx.strokeStyle = "#7ddec8";
     ctx.stroke();
 
-    if (h < 360) {
-      ctx.fillStyle = "#c4a574";
-      ctx.fillText("crust", padL + 8, botY + 14);
-      ctx.fillStyle = "#7ddec8";
-      ctx.fillText("Moho", padL + 52, botY + 14);
-      ctx.fillStyle = "#c9a08a";
-      ctx.fillText("upper mantle", padL + 96, botY + 14);
-    }
+    ctx.font = `${Math.max(10, h * 0.032)}px ui-monospace, monospace`;
+    const legendY = Math.max(12, botY - 4);
+    ctx.fillStyle = "#c4a574";
+    ctx.fillText("crust", padL + 8, legendY);
+    ctx.fillStyle = "#7ddec8";
+    ctx.fillText("Moho", padL + 52, legendY);
+    ctx.fillStyle = "#c9a08a";
+    ctx.fillText("upper mantle", padL + 96, legendY);
 
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText("0 km", padL, h - 6);
