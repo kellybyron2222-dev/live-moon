@@ -80,7 +80,7 @@ button.badge { cursor: pointer; }
 .panel-toggle { display: none; margin: 0.6rem; }
 .panel-body { padding: 0.85rem 0.95rem 1.1rem; }
 h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-.row, .stack, .filters, .player-actions, .top-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.row, .stack, .filters, .player-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .stack { flex-direction: column; }
 .field { display: grid; gap: 0.25rem; margin: 0.45rem 0; color: var(--muted); font-size: 0.82rem; }
 .field input[type="datetime-local"], .field input[type="range"] { width: 100%; }
@@ -307,7 +307,6 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   }
   h1 { white-space: nowrap; }
   .badges { flex-wrap: wrap; }
-  .top-actions { flex-wrap: wrap; }
   .brand { min-width: 0; }
   h1 { font-size: 1.02rem; }
   .badges {
@@ -319,7 +318,15 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .badge { font-size: 0.66rem; padding: 0.14rem 0.42rem; }
   .badge-short { display: inline; }
   .badge-long { display: none; }
-  .top-actions { margin-left: auto; flex-wrap: wrap; }
+  .top-actions {
+    margin-left: auto;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.28rem;
+    min-width: 0;
+    max-width: 100%;
+  }
   .top-actions button { padding: 0.28rem 0.55rem; font-size: 0.72rem; }
   #btn-audit { max-width: 7.4rem; }
   .mobile-bar {

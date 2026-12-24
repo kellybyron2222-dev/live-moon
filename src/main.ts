@@ -905,6 +905,7 @@ async function applyTourStop(index: number): Promise<void> {
 function exitTour(): void {
   tourActive = false;
   document.body.classList.remove("tour-active");
+  closeMissionCard();
   renderTour();
   history.replaceState(null, "", currentShareUrl());
 }
