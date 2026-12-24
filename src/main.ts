@@ -784,6 +784,8 @@ function renderRadarPanel(): void {
   for (const btn of $("radar-switch").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.radarMode === radarPanelMode);
   }
+  const ce5Note = document.getElementById("radar-ce5-note");
+  if (ce5Note) ce5Note.hidden = !(showCe5 && ce5);
   if (!open) return;
   const img = $("radar-image") as HTMLImageElement;
   if (showKaguya && kaguya) {
@@ -1014,6 +1016,8 @@ function renderIlsaPanel(): void {
     return true;
   });
   setText("ilsa-count", `${events.length} catalog events shown · ${ilsa.johnRecords.length} John et al. (2024) Table 1 records`);
+  const johnNote = document.getElementById("ilsa-john-note");
+  if (johnNote) johnNote.hidden = ilsaFilter !== "john" && ilsaFilter !== "all";
   for (const row of events) {
     const li = document.createElement("li");
     const btn = document.createElement("button");
@@ -1060,6 +1064,7 @@ async function setIlsaVisible(on: boolean, fly: boolean): Promise<void> {
       setFollowEarth(false);
       scene.flyToLatLon(ilsa.lat, ilsa.lon, 1.85);
     }
+    requestAnimationFrame(() => $("ilsa-john-note").scrollIntoView({ block: "center" }));
   }
   history.replaceState(null, "", currentShareUrl());
 }
@@ -1682,6 +1687,9 @@ function bindUi(): void {
     if (filter !== "all" && filter !== "john" && filter !== "rover" && filter !== "payload" && filter !== "uncorrelated") return;
     ilsaFilter = filter;
     renderIlsaPanel();
+    if (ilsaFilter === "john") {
+      requestAnimationFrame(() => $("ilsa-john-note").scrollIntoView({ block: "center" }));
+    }
   });
   $("ilsa-john").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");

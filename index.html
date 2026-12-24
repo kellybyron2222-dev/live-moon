@@ -261,6 +261,9 @@
               <button type="button" data-ilsa-filter="payload">Payload</button>
               <button type="button" data-ilsa-filter="uncorrelated">Uncorrelated</button>
             </div>
+            <p class="hint" id="ilsa-john-note" hidden>
+              The John et al. Table 1 filter matches 7 of 9 exact catalog rows: 1 event is 1 second off in ISRO's catalog, and 1 is labeled ChaSTE vs Uncorrelated.
+            </p>
             <p class="hint" id="ilsa-count"></p>
             <ul class="catalog" id="ilsa-john"></ul>
             <ul class="catalog" id="ilsa-catalog"></ul>
@@ -303,6 +306,9 @@
             <button type="button" data-radar-mode="ce5">Chang'e-5 LRPR (Oceanus Procellarum)</button>
             <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
           </div>
+          <p class="hint" id="radar-ce5-note" hidden>
+            Stationary 12-antenna array: antenna pairs vs two-way travel time, no uncalibrated depth axis.
+          </p>
           <img id="radar-image" alt="Chang'e-4 radargram" />
           <p class="hint" id="radar-caption"></p>
         </div>
