@@ -40,7 +40,9 @@ import {
 } from "./geophysics/transect";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView, type DockMode } from "./seismogram";
+import { MobileShell, mobileTabNodes, type MobileTab } from "./ui/mobileShell";
 import { isTypingTarget, renderShortcutsList } from "./ui/shortcuts";
+import { isMobileLayout, isTapGesture } from "./ui/touchPick";
 import { TransectPanel } from "./ui/transectPanel";
 import {
   advancePlay,
@@ -133,7 +135,12 @@ let transectDrawFirst: LatLon | null = null;
 let transectCollapsed = false;
 let librationOpen = false;
 let shareToastTimer = 0;
-let pointerDownAt: { x: number; y: number } | null = null;
+let pointerDownAt: { x: number; y: number; t: number } | null = null;
+let mobileShell: MobileShell | null = null;
+let moreMenuOpen = false;
+let rafHandle = 0;
+let renderLoopActive = false;
+let suppressCanvasClick = false;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -175,18 +182,61 @@ function setBadge(id: string, short: string, long: string): void {
   el.innerHTML = `<span class="badge-short">${escapeHtml(short)}</span><span class="badge-long">${escapeHtml(long)}</span>`;
 }
 
-function isMobileLayout(): boolean {
-  return window.matchMedia("(max-width: 860px)").matches;
+function setMoreMenuOpen(open: boolean): void {
+  moreMenuOpen = open;
+  $("more-menu").hidden = !open;
+  $("btn-more").setAttribute("aria-expanded", open ? "true" : "false");
 }
 
-function setCatalogOpen(open: boolean): void {
-  $("panel-right").classList.toggle("open", open);
-  $("btn-mobile-catalog").classList.toggle("active", open);
+function closeMobileConflicts(): void {
+  setMoreMenuOpen(false);
+  setLibrationOpen(false);
+  timeScrubber?.setOpen(false);
+  closeMissionCard();
+  ($("audit") as HTMLDialogElement).close();
+  ($("credits") as HTMLDialogElement).close();
+  setShortcutsOpen(false);
 }
 
-function setLayersOpen(open: boolean): void {
-  $("panel-left").classList.toggle("open", open);
-  $("btn-mobile-layers").classList.toggle("active", open);
+function openMobileTab(tab: MobileTab): void {
+  if (!isMobileLayout() || !mobileShell) return;
+  closeMobileConflicts();
+  if (tab === "time") timeScrubber?.setOpen(true);
+  else timeScrubber?.setOpen(false);
+  if (tab === "radar") {
+    radarPanelOpen = radarOn || kaguyaOn || radarPanelOpen;
+    renderRadarPanel();
+  }
+  if (tab === "gravity" && transectId) {
+    transectCollapsed = false;
+    transectPanel.setCollapsed(false);
+    $("transect-panel").hidden = false;
+  }
+  mobileShell.open(tab, mobileTabNodes(tab));
+  seismogram.resize();
+  transectPanel.resize();
+}
+
+function toggleMobileTab(tab: MobileTab): void {
+  if (!mobileShell) return;
+  if (mobileShell.activeTab() === tab) {
+    mobileShell.close();
+    if (tab === "time") timeScrubber?.setOpen(false);
+    return;
+  }
+  openMobileTab(tab);
+}
+
+function syncMobileChrome(): void {
+  const mobile = isMobileLayout();
+  document.body.classList.toggle("mobile-ui", mobile);
+  if (!mobile) {
+    mobileShell?.restore();
+    mobileShell?.close();
+    setMoreMenuOpen(false);
+    $("panel-left").classList.remove("open");
+    $("panel-right").classList.remove("open");
+  }
 }
 
 function nextFrame(): Promise<void> {
@@ -197,10 +247,6 @@ function nextFrame(): Promise<void> {
 
 async function settleMobileFlyViewport(): Promise<void> {
   if (!isMobileLayout()) return;
-  const layersOpen = $("panel-left").classList.contains("open");
-  const catalogOpen = $("panel-right").classList.contains("open");
-  if (layersOpen) setLayersOpen(false);
-  if (catalogOpen) setCatalogOpen(false);
   await nextFrame();
   await nextFrame();
 }
@@ -313,6 +359,7 @@ async function applyTransect(
   transectCollapsed = false;
   transectPanel.setProfile(title, samples, note, { title, start, end });
   setTransectChrome(true);
+  if (isMobileLayout()) openMobileTab("gravity");
   scene.setTransect(samples, start, end);
   for (const btn of $("transect-presets").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.transect === id);
@@ -428,7 +475,6 @@ function renderCatalog(): void {
     btn.innerHTML = `${event.name}<span class="meta">${when} · ${event.type.replaceAll("_", " ")} · ${where}${multi}</span>`;
     btn.addEventListener("click", () => {
       void selectEvent(event, true);
-      if (isMobileLayout()) setCatalogOpen(false);
     });
     li.appendChild(btn);
     list.appendChild(li);
@@ -536,6 +582,7 @@ function clearSelectedEvent(): void {
 }
 
 async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
+  if (isMobileLayout() && !tourActive) openMobileTab("seismic");
   selected = event;
   renderCatalog();
   setText("player-title", event.name);
@@ -728,6 +775,7 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
     radarPanelMode = "kaguya";
   }
   renderRadarPanel();
+  if (on && isMobileLayout()) openMobileTab("radar");
   if (on && fly && radar) {
     await settleMobileFlyViewport();
     setFollowEarth(false);
@@ -752,6 +800,7 @@ async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void>
     radarPanelMode = "ce4";
   }
   renderRadarPanel();
+  if (on && isMobileLayout()) openMobileTab("radar");
   if (on && flyTrackId && kaguya) {
     await settleMobileFlyViewport();
     setFollowEarth(false);
@@ -783,6 +832,7 @@ function closeMissionCard(): void {
 
 function showMissionCard(mission: LunarMission, fly: boolean): void {
   selectedMission = mission;
+  if (isMobileLayout()) mobileShell?.close();
   $("mission-card").hidden = false;
   setText("mission-kicker", mission.kind === "upcoming_geophysics" ? "Upcoming · planning pin" : "Historic landing site");
   setText("mission-title", mission.name);
@@ -805,10 +855,7 @@ async function closeTourConflicts(stop: TourStop): Promise<void> {
   ($("audit") as HTMLDialogElement).close();
   ($("credits") as HTMLDialogElement).close();
   setShortcutsOpen(false);
-  if (isMobileLayout()) {
-    setLayersOpen(false);
-    setCatalogOpen(false);
-  }
+  if (isMobileLayout()) mobileShell?.close();
   if (!stop.radar_id && radarOn) await setRadarVisible(false, false);
   if (!stop.kaguya_id && kaguyaOn) await setKaguyaVisible(false);
   if (!stop.transect_id && transectId) clearTransect();
@@ -887,17 +934,7 @@ function renderTour(): void {
 
 function syncMobileTourBar(): void {
   const bar = document.getElementById("mobile-tour-bar");
-  if (!bar) return;
-  const show = tourActive && isMobileLayout() && Boolean(tour[tourIndex]);
-  bar.hidden = !show;
-  if (!show) return;
-  const stop = tour[tourIndex];
-  setText("mobile-tour-kicker", `${tourIndex + 1} / ${tour.length}`);
-  setText("mobile-tour-title", stop.title);
-  const prev = $("btn-mobile-tour-prev") as HTMLButtonElement;
-  const next = $("btn-mobile-tour-next") as HTMLButtonElement;
-  prev.disabled = tourIndex <= 0;
-  next.textContent = tourIndex >= tour.length - 1 ? "Finish" : "Next";
+  if (bar) bar.hidden = true;
 }
 
 function resolveTourIndex(token: string): number {
@@ -951,6 +988,7 @@ async function applyTourStop(index: number): Promise<void> {
     const fss = missionsFile?.missions.find((m) => m.id === "fss");
     if (fss) showMissionCard(fss, false);
   }
+  if (isMobileLayout()) openMobileTab("tour");
   history.replaceState(null, "", currentShareUrl());
 }
 
@@ -1079,10 +1117,8 @@ function closeOpenOverlays(): void {
   setLibrationOpen(false);
   timeScrubber?.setOpen(false);
   closeMissionCard();
-  if (isMobileLayout()) {
-    setLayersOpen(false);
-    setCatalogOpen(false);
-  }
+  if (isMobileLayout()) mobileShell?.close();
+  setMoreMenuOpen(false);
 }
 
 function cycleSurfaceLayer(): void {
@@ -1296,17 +1332,44 @@ function bindUi(): void {
   $("btn-radar-close").addEventListener("click", () => closeRadarPanel());
   $("btn-radar-collapse").addEventListener("click", () => collapseRadarPanel(true));
   $("radar-chip").addEventListener("click", () => collapseRadarPanel(false));
-  $("btn-mobile-catalog").addEventListener("click", () => {
-    const open = !$("panel-right").classList.contains("open");
-    setCatalogOpen(open);
-    if (open) setLayersOpen(false);
+  mobileShell = new MobileShell($("mobile-sheet"), (tab) => {
+    if (!tab) timeScrubber?.setOpen(false);
+    seismogram.resize();
+    transectPanel.resize();
   });
-  $("btn-mobile-layers").addEventListener("click", () => {
-    const open = !$("panel-left").classList.contains("open");
-    setLayersOpen(open);
-    if (open) setCatalogOpen(false);
+  $("mobile-bar").addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement).closest("button");
+    const tab = btn?.dataset.mobileTab as MobileTab | undefined;
+    if (tab === "layers" || tab === "seismic" || tab === "gravity" || tab === "radar" || tab === "tour") {
+      toggleMobileTab(tab);
+    }
   });
-  $("btn-mobile-audit").addEventListener("click", () => openAuditDrawer());
+  $("btn-more").addEventListener("click", () => {
+    const open = !moreMenuOpen;
+    if (open) {
+      mobileShell?.close();
+      closeMissionCard();
+    }
+    setMoreMenuOpen(open);
+  });
+  $("btn-more-audit").addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    openAuditDrawer();
+  });
+  $("btn-more-shortcuts").addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    setShortcutsOpen(true);
+  });
+  $("btn-more-reset").addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    scene.resetView();
+  });
+  $("btn-more-credits").addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    renderCredits(credits);
+    ($("credits") as HTMLDialogElement).showModal();
+  });
+  $("btn-reset-view").addEventListener("click", () => scene.resetView());
   $("type-filters").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     if (!btn?.dataset.type) return;
@@ -1325,7 +1388,6 @@ function bindUi(): void {
   $("btn-export-transect-csv").addEventListener("click", () => void exportTransectCsv());
   $("btn-export-transect-png").addEventListener("click", () => void exportTransectPng());
   $("btn-shortcuts").addEventListener("click", () => setShortcutsOpen(!shortcutsOpen));
-  $("btn-mobile-shortcuts").addEventListener("click", () => setShortcutsOpen(!shortcutsOpen));
   $("btn-shortcuts-close").addEventListener("click", () => setShortcutsOpen(false));
   $("shortcuts").addEventListener("close", () => {
     shortcutsOpen = false;
@@ -1340,9 +1402,6 @@ function bindUi(): void {
   $("btn-tour-prev").addEventListener("click", () => tourPrev());
   $("btn-tour-next").addEventListener("click", () => tourNext());
   $("btn-tour-exit").addEventListener("click", () => exitTour());
-  $("btn-mobile-tour-prev").addEventListener("click", () => tourPrev());
-  $("btn-mobile-tour-next").addEventListener("click", () => tourNext());
-  $("btn-mobile-tour-exit").addEventListener("click", () => exitTour());
   $("btn-share").addEventListener("click", async () => {
     const link = currentShareUrl();
     try {
@@ -1352,7 +1411,13 @@ function bindUi(): void {
       window.prompt("Share link", link);
     }
   });
-  $("badge-live").addEventListener("click", () => setLibrationOpen(!librationOpen));
+  $("badge-live").addEventListener("click", () => {
+    if (isMobileLayout()) {
+      toggleMobileTab("time");
+      return;
+    }
+    setLibrationOpen(!librationOpen);
+  });
   $("btn-libration").addEventListener("click", () => setLibrationOpen(!librationOpen));
   $("btn-libration-close").addEventListener("click", () => setLibrationOpen(false));
   $("transect-presets").addEventListener("click", (ev) => {
@@ -1361,7 +1426,6 @@ function bindUi(): void {
     const preset = id ? presetById(id) : null;
     if (!preset) return;
     void applyTransect(preset.id, preset.start, preset.end, true);
-    if (isMobileLayout()) setLayersOpen(false);
   });
   $("btn-draw-transect").addEventListener("click", () => {
     transectDrawArmed = !transectDrawArmed;
@@ -1397,16 +1461,13 @@ function bindUi(): void {
     });
   }
   canvas.addEventListener("pointerdown", (ev) => {
-    pointerDownAt = { x: ev.clientX, y: ev.clientY };
+    pointerDownAt = { x: ev.clientX, y: ev.clientY, t: performance.now() };
     setFollowEarth(false);
   });
-  canvas.addEventListener("click", (ev) => {
-    const dragged =
-      pointerDownAt != null && Math.hypot(ev.clientX - pointerDownAt.x, ev.clientY - pointerDownAt.y) > 6;
-    pointerDownAt = null;
-    const pick = scene.pick(ev.clientX, ev.clientY, canvas);
-    if (transectDrawArmed && !dragged) {
-      const ll = scene.pickLatLon(ev.clientX, ev.clientY, canvas);
+  const handleCanvasPick = (clientX: number, clientY: number) => {
+    const pick = scene.pick(clientX, clientY, canvas);
+    if (transectDrawArmed) {
+      const ll = scene.pickLatLon(clientX, clientY, canvas);
       if (!ll) return;
       if (!transectDrawFirst) {
         transectDrawFirst = ll;
@@ -1432,12 +1493,43 @@ function bindUi(): void {
       const mission = missionsFile?.missions.find((m) => m.id === pick.id);
       if (mission) showMissionCard(mission, true);
     }
+  };
+  canvas.addEventListener("pointerup", (ev) => {
+    if (!pointerDownAt) return;
+    const dx = ev.clientX - pointerDownAt.x;
+    const dy = ev.clientY - pointerDownAt.y;
+    const dt = performance.now() - pointerDownAt.t;
+    pointerDownAt = null;
+    suppressCanvasClick = true;
+    if (!isTapGesture(dx, dy, dt)) return;
+    handleCanvasPick(ev.clientX, ev.clientY);
+  });
+  canvas.addEventListener("pointercancel", () => {
+    pointerDownAt = null;
+    suppressCanvasClick = true;
+  });
+  canvas.addEventListener("click", (ev) => {
+    if (suppressCanvasClick) {
+      suppressCanvasClick = false;
+      return;
+    }
+    handleCanvasPick(ev.clientX, ev.clientY);
   });
   window.addEventListener("resize", () => {
+    syncMobileChrome();
     scene.resize();
     seismogram.resize();
     transectPanel.resize();
     syncMobileTourBar();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      renderLoopActive = false;
+      if (rafHandle) cancelAnimationFrame(rafHandle);
+      rafHandle = 0;
+      return;
+    }
+    startRenderLoop();
   });
 }
 
@@ -1491,6 +1583,12 @@ async function applyQuery(): Promise<void> {
     const b = parseLatLonPair(q.get("b"));
     if (a && b) await applyTransect("custom", a, b, true);
   }
+  if (isMobileLayout()) {
+    if (q.get("tour")) openMobileTab("tour");
+    else if (transectQ) openMobileTab("gravity");
+    else if (q.get("radar") === "1" || q.get("kaguya")) openMobileTab("radar");
+    else if (q.get("event")) openMobileTab("seismic");
+  }
 }
 
 function replayProgress(now: number): number {
@@ -1524,14 +1622,23 @@ function frame(now: number): void {
     if (p >= 1) replaying = false;
   }
   scene.render();
-  requestAnimationFrame(frame);
+  if (!document.hidden) rafHandle = requestAnimationFrame(frame);
+  else renderLoopActive = false;
+}
+
+function startRenderLoop(): void {
+  if (renderLoopActive || document.hidden) return;
+  renderLoopActive = true;
+  lastFrameMs = 0;
+  rafHandle = requestAnimationFrame(frame);
 }
 
 async function boot(): Promise<void> {
   bindUi();
+  syncMobileChrome();
   seismogram.resize();
   renderInteriorLegend();
-  requestAnimationFrame(frame);
+  startRenderLoop();
   const catalogPromise = loadCatalog();
   ephem = await loadEphem();
   radar = await loadRadar();

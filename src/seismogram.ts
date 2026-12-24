@@ -108,6 +108,7 @@ export class SeismogramView {
     this.canvas = plot;
     this.ctx = plotCtx;
     this.spectrogramImage = null;
+    plotCtx.setTransform(1, 0, 0, 1, 0, 0);
     try {
       this.draw();
     } finally {
@@ -122,6 +123,7 @@ export class SeismogramView {
     canvas.height = plot.height + 168;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#e7eef5";
@@ -132,6 +134,7 @@ export class SeismogramView {
     ctx.fillText(`${meta.modeLabel}  ·  Origin ${meta.originUtc}`, 40, 80);
     ctx.fillText(`Station(s): ${meta.stations}`, 40, 108);
     ctx.drawImage(plot, 40, 128);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#8aa0b5";
     ctx.font = "16px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText("Historic Apollo PSE waveforms via EarthScope FDSN  ·  Live Moon Model", 40, canvas.height - 24);
@@ -223,6 +226,7 @@ export class SeismogramView {
     const { ctx, canvas } = this;
     const w = canvas.width;
     const h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, w, h);
     if (!this.spectrogram || this.spectrogram.nTime < 1) {
