@@ -38,6 +38,7 @@
           <button type="button" id="btn-credits">Credits</button>
           <button type="button" id="btn-libration">Astronomy</button>
           <button type="button" id="btn-share">Share Link</button>
+          <button type="button" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
         </div>
       </header>
 
@@ -91,6 +92,7 @@
         <button type="button" id="btn-mobile-layers">Layers</button>
         <button type="button" id="btn-mobile-catalog">Catalog</button>
         <button type="button" id="btn-mobile-audit">Audit</button>
+        <button type="button" id="btn-mobile-shortcuts" aria-label="Keyboard shortcuts">?</button>
       </nav>
 
       <aside class="mobile-tour-bar" id="mobile-tour-bar" hidden aria-label="Mobile tour controls">
@@ -187,6 +189,7 @@
             Kaguya LRS curtains follow the real 1,150–1,280 km 2008 ground tracks and stand above the mare floors with labeled vertical exaggeration. Apparent depth is vacuum range; real depth assumes εr = 4.0.
           </p>
           <p class="hint" id="dsn-status">DSN: checking…</p>
+          <p class="hint layers-footer">Press <kbd>?</kbd> for keyboard shortcuts.</p>
         </div>
       </aside>
 
@@ -252,6 +255,10 @@
           </div>
         </div>
         <div class="transect-body" id="transect-body">
+          <div class="export-row">
+            <button type="button" id="btn-export-transect-csv">Export CSV</button>
+            <button type="button" id="btn-export-transect-png">Export PNG</button>
+          </div>
           <canvas id="transect-chart"></canvas>
           <p class="hint" id="transect-hover">Hover the profile to read distance, lat/lon, elevation, Bouguer, and Moho depth.</p>
           <p class="hint" id="transect-note"></p>
@@ -274,6 +281,7 @@
           <button type="button" data-dock="waveform" class="active">Waveform</button>
           <button type="button" data-dock="spectrogram">Spectrogram</button>
           <button type="button" data-dock="moveout">Multi-Station Moveout</button>
+          <button type="button" id="btn-export-seismic-png">Export PNG</button>
         </div>
         <canvas id="seismogram"></canvas>
         <div class="player-meta">
@@ -290,6 +298,15 @@
         <p class="hint">Kaguya LRS Mare Crisium and Mare Serenitatis curtains are available from Layers. Full checksums live in Audit &amp; Provenance.</p>
         <button type="submit">Close</button>
       </form>
+    </dialog>
+
+    <dialog id="shortcuts" class="shortcuts-dialog">
+      <div class="audit-head">
+        <h2>Keyboard shortcuts</h2>
+        <button type="button" id="btn-shortcuts-close" aria-label="Close keyboard shortcuts">×</button>
+      </div>
+      <p class="hint">Shortcuts are ignored while you type in a field. Esc closes any open modal or drawer.</p>
+      <div id="shortcuts-body"></div>
     </dialog>
 
     <dialog id="audit" class="audit-dialog">

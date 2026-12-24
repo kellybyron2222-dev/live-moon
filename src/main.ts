@@ -18,6 +18,12 @@ import {
   resolveEventId,
 } from "./data";
 import { summarizeDsnXml } from "./dsn";
+import { canvasToPngBlob, downloadBlob, downloadText } from "./export/download";
+import {
+  serializeTransectCsv,
+  transectCsvFilename,
+  transectPngFilename,
+} from "./export/transectCsv";
 import { filterProvenanceCards, renderProvenanceDrawer } from "./provenance";
 import { layerLegendRows } from "./geophysics/interior";
 import { loadTransectRasters } from "./geophysics/rasters";
@@ -34,6 +40,7 @@ import {
 } from "./geophysics/transect";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
 import { SeismogramView, type DockMode } from "./seismogram";
+import { isTypingTarget, renderShortcutsList } from "./ui/shortcuts";
 import { TransectPanel } from "./ui/transectPanel";
 import {
   advancePlay,
@@ -104,6 +111,9 @@ let traces: TraceFile[] = [];
 let replayT0 = 0;
 let replayDuration = 19.5;
 let replaying = false;
+let replayPaused = false;
+let pausedProgress = 0;
+let shortcutsOpen = false;
 let radarOn = false;
 let kaguyaOn = false;
 let radarPanelMode: "ce4" | "kaguya" = "ce4";
@@ -301,7 +311,7 @@ async function applyTransect(
     `Length ${lengthKm.toFixed(0)} km. Sampled from LOLA RG8, GRAIL Bouguer L600, and Wieczorek Model 1 crust. ` +
     (peak ? `Mascon peak ${peak.bouguerMgal.toFixed(0)} mGal at ${peak.distanceKm.toFixed(0)} km.` : "");
   transectCollapsed = false;
-  transectPanel.setProfile(title, samples, note);
+  transectPanel.setProfile(title, samples, note, { title, start, end });
   setTransectChrome(true);
   scene.setTransect(samples, start, end);
   for (const btn of $("transect-presets").querySelectorAll("button")) {
@@ -508,6 +518,8 @@ function clearSelectedEvent(): void {
   selected = null;
   traces = [];
   replaying = false;
+  replayPaused = false;
+  pausedProgress = 0;
   audio.stop();
   scene.clearWavefront();
   scene.setSelectedSeismic(null, []);
@@ -573,6 +585,8 @@ async function playSelected(): Promise<void> {
   const primary = traces[0];
   if (!primary) return;
   replaying = true;
+  replayPaused = false;
+  pausedProgress = 0;
   replayT0 = performance.now();
   replayDuration = primary.audioDurationS || 19.5;
   setFollowEarth(false);
@@ -592,8 +606,45 @@ async function playSelected(): Promise<void> {
   }
 }
 
+function pauseReplay(): void {
+  if (!replaying) return;
+  pausedProgress = replayProgress(performance.now());
+  replaying = false;
+  replayPaused = true;
+  audio.pause();
+  setText("audio-label", audio.label || "Paused");
+}
+
+async function resumeReplay(): Promise<void> {
+  if (!replayPaused || !selected) return;
+  replaying = true;
+  replayPaused = false;
+  replayT0 = performance.now() - pausedProgress * replayDuration * 1000;
+  try {
+    await audio.resume();
+    setText("audio-label", audio.label);
+  } catch {
+    setText("audio-label", "Audio needs a click — waveform replay continues");
+  }
+}
+
+async function toggleSeismicPlayback(): Promise<void> {
+  if (!selected?.recordings.length) return;
+  if (replaying) {
+    pauseReplay();
+    return;
+  }
+  if (replayPaused) {
+    await resumeReplay();
+    return;
+  }
+  await playSelected();
+}
+
 function stopReplay(): void {
   replaying = false;
+  replayPaused = false;
+  pausedProgress = 0;
   audio.stop();
   if (selected) scene.showWavefront(selected, 0);
   scene.setReplayLunarTime(-1);
@@ -753,6 +804,7 @@ async function closeTourConflicts(stop: TourStop): Promise<void> {
   closeMissionCard();
   ($("audit") as HTMLDialogElement).close();
   ($("credits") as HTMLDialogElement).close();
+  setShortcutsOpen(false);
   if (isMobileLayout()) {
     setLayersOpen(false);
     setCatalogOpen(false);
@@ -1009,6 +1061,141 @@ function openAuditDrawer(): void {
   ($("audit") as HTMLDialogElement).showModal();
 }
 
+function setShortcutsOpen(open: boolean): void {
+  shortcutsOpen = open;
+  const dialog = $("shortcuts") as HTMLDialogElement;
+  if (open) {
+    $("shortcuts-body").innerHTML = renderShortcutsList();
+    if (!dialog.open) dialog.showModal();
+  } else if (dialog.open) {
+    dialog.close();
+  }
+}
+
+function closeOpenOverlays(): void {
+  setShortcutsOpen(false);
+  ($("credits") as HTMLDialogElement).close();
+  ($("audit") as HTMLDialogElement).close();
+  setLibrationOpen(false);
+  timeScrubber?.setOpen(false);
+  closeMissionCard();
+  if (isMobileLayout()) {
+    setLayersOpen(false);
+    setCatalogOpen(false);
+  }
+}
+
+function cycleSurfaceLayer(): void {
+  const order: LayerId[] = ["optical", "bouguer", "crust"];
+  const current =
+    (document.querySelector<HTMLButtonElement>("#layer-switch button.active")?.dataset.layer as LayerId | undefined) ??
+    "optical";
+  const next = order[(Math.max(0, order.indexOf(current)) + 1) % order.length];
+  document.querySelector<HTMLButtonElement>(`#layer-switch button[data-layer="${next}"]`)?.click();
+}
+
+function toggleCutaway(): void {
+  const input = $("cutaway") as HTMLInputElement;
+  const next = Number(input.value) > 0.02 ? 0 : 0.72;
+  input.value = String(next);
+  input.dispatchEvent(new Event("input"));
+}
+
+function toggleTour(): void {
+  if (tourActive) exitTour();
+  else void applyTourStop(0);
+}
+
+async function exportTransectCsv(): Promise<void> {
+  if (!transectId || !transectStart || !transectEnd || transectSamples.length < 2) {
+    showShareToast("Open a transect to export CSV");
+    return;
+  }
+  const preset = transectId === "custom" ? null : presetById(transectId);
+  const csv = serializeTransectCsv(transectSamples, {
+    id: transectId,
+    title: preset?.name ?? "Custom transect",
+    start: transectStart,
+    end: transectEnd,
+  });
+  downloadText(transectCsvFilename(transectId), csv);
+}
+
+async function exportTransectPng(): Promise<void> {
+  const canvas = transectPanel.renderExportCanvas();
+  if (!canvas || !transectId) {
+    showShareToast("Open a transect to export PNG");
+    return;
+  }
+  downloadBlob(transectPngFilename(transectId), await canvasToPngBlob(canvas));
+}
+
+async function exportSeismicPng(): Promise<void> {
+  const stations = traces.length
+    ? [...new Set(traces.map((trace) => `${trace.station} ${trace.channel}`))].join(", ")
+    : "none loaded";
+  const modeLabel =
+    dockMode === "spectrogram" ? "STFT Spectrogram" : dockMode === "moveout" ? "Multi-Station Moveout" : "Waveform";
+  const origin = selected?.time ? selected.time.replace(".000", "") : "origin unpublished";
+  const canvas = seismogram.renderExportCanvas({
+    title: selected?.name ?? "No event selected",
+    originUtc: origin,
+    stations,
+    modeLabel,
+  });
+  if (!canvas) {
+    showShareToast("Seismic PNG export failed");
+    return;
+  }
+  const slug = selected?.id ?? "idle";
+  downloadBlob(`live-moon-seismic-${slug}-${dockMode}.png`, await canvasToPngBlob(canvas));
+}
+
+function onGlobalKeydown(ev: KeyboardEvent): void {
+  if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (isTypingTarget(ev.target)) return;
+  if (ev.key === "Escape") {
+    closeOpenOverlays();
+    return;
+  }
+  if (ev.key === "?" || (ev.key === "/" && ev.shiftKey)) {
+    ev.preventDefault();
+    setShortcutsOpen(!shortcutsOpen);
+    return;
+  }
+  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+  if (key === " " || ev.code === "Space") {
+    if (!selected?.recordings.length) return;
+    ev.preventDefault();
+    void toggleSeismicPlayback();
+    return;
+  }
+  if (key === "t") {
+    ev.preventDefault();
+    toggleTour();
+    return;
+  }
+  if (key === "c") {
+    ev.preventDefault();
+    toggleCutaway();
+    return;
+  }
+  if (key === "l") {
+    ev.preventDefault();
+    setLibrationOpen(!librationOpen);
+    return;
+  }
+  if (key === "g") {
+    ev.preventDefault();
+    cycleSurfaceLayer();
+    return;
+  }
+  if (key === "r") {
+    ev.preventDefault();
+    snapLiveNow();
+  }
+}
+
 function bindUi(): void {
   timeScrubber = new TimeScrubber($("time-scrubber"), {
     onScrub: (date) => scrubTo(date),
@@ -1134,6 +1321,16 @@ function bindUi(): void {
   });
   $("btn-play").addEventListener("click", () => void playSelected());
   $("btn-stop").addEventListener("click", stopReplay);
+  $("btn-export-seismic-png").addEventListener("click", () => void exportSeismicPng());
+  $("btn-export-transect-csv").addEventListener("click", () => void exportTransectCsv());
+  $("btn-export-transect-png").addEventListener("click", () => void exportTransectPng());
+  $("btn-shortcuts").addEventListener("click", () => setShortcutsOpen(!shortcutsOpen));
+  $("btn-mobile-shortcuts").addEventListener("click", () => setShortcutsOpen(!shortcutsOpen));
+  $("btn-shortcuts-close").addEventListener("click", () => setShortcutsOpen(false));
+  $("shortcuts").addEventListener("close", () => {
+    shortcutsOpen = false;
+  });
+  window.addEventListener("keydown", onGlobalKeydown);
   $("btn-credits").addEventListener("click", () => {
     renderCredits(credits);
     ($("credits") as HTMLDialogElement).showModal();
@@ -1402,6 +1599,10 @@ async function boot(): Promise<void> {
     live: () => live,
     badge: () => liveBadgeCopy(currentTime, new Date()).long,
     mission: () => selectedMission?.id ?? null,
+    shortcutsOpen: () => shortcutsOpen,
+    replaying: () => replaying,
+    replayPaused: () => replayPaused,
+    layer: () => document.querySelector<HTMLButtonElement>("#layer-switch button.active")?.dataset.layer ?? "optical",
   };
 }
 
