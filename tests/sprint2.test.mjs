@@ -39,10 +39,10 @@ test("DSN config records the six verified lunar target codes", () => {
   assert.match(cfg.idle_message, /No lunar spacecraft appears in the live DSN Now feed/);
 });
 
-test("provenance manifest covers 11 families and 200+ checksums", () => {
+test("provenance manifest covers 12 families and 200+ checksums", () => {
   const prov = data("provenance.json");
   assert.equal(prov.schema, "live-moon/provenance/v1");
-  assert.equal(prov.datasets.length, 11);
+  assert.equal(prov.datasets.length, 12);
   const statuses = new Set(prov.datasets.map((d) => d.status));
   for (const status of ["live", "near-live", "historic", "static"]) {
     assert.ok(statuses.has(status), status);

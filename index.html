@@ -15,6 +15,12 @@
     <div id="app">
       <canvas id="moon-canvas"></canvas>
       <div id="labels" aria-hidden="true"></div>
+      <aside class="interior-hud" id="interior-hud" hidden>
+        <div class="player-kicker">Weber 2011 · Garcia 2011</div>
+        <strong>Lunar interior reference model</strong>
+        <div id="interior-hud-rows"></div>
+        <p class="hint">Predicted P/S times use this published model, not raw picks.</p>
+      </aside>
 
       <header class="topbar">
         <div class="brand">
@@ -85,9 +91,12 @@
             Slice
             <input type="range" id="cutaway" min="0" max="1" step="0.01" value="0" />
           </label>
-          <p class="hint">Opens crust, mantle, and core. Deep moonquake nests sit near 700–1200 km.</p>
+          <p class="hint">Weber et al. (2011) / Garcia et al. (2011) layers: crust, upper and lower mantle, partial-melt boundary, fluid outer core, solid inner core. Deep moonquake nests sit near 700–1200 km.</p>
+          <div class="interior-legend" id="interior-legend" hidden></div>
 
           <h2>Overlays</h2>
+          <label class="check"><input type="checkbox" id="toggle-rays" checked /> Seismic Ray Paths</label>
+          <p class="hint" id="ray-note">Predicted P (cyan) and S (amber) rays from the Weber/Garcia reference model, not raw picks. Shown when an event is selected.</p>
           <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
           <label class="check"><input type="checkbox" id="toggle-follow-earth" checked /> Follow Earth</label>
           <label class="check"><input type="checkbox" id="toggle-radar" /> Chang'e-4 radar section</label>
@@ -125,6 +134,7 @@
           </label>
           <div class="filters" id="type-filters">
             <button type="button" data-type="recorded" class="active">Recorded</button>
+            <button type="button" data-type="multistation">Multi-station</button>
             <button type="button" data-type="all">All</button>
             <button type="button" data-type="artificial_impact">Impacts</button>
             <button type="button" data-type="deep_moonquake">Deep</button>
@@ -140,15 +150,21 @@
       <section class="radar-panel" id="radar-panel" hidden>
         <div class="radar-head">
           <div class="player-kicker" id="radar-kicker">Historic · Chang'e-4 LPR</div>
-          <button type="button" id="btn-radar-close" aria-label="Close radar panel">×</button>
+          <div class="radar-head-actions">
+            <button type="button" id="btn-radar-collapse" aria-label="Collapse radar panel">–</button>
+            <button type="button" id="btn-radar-close" aria-label="Close radar panel">×</button>
+          </div>
         </div>
-        <div class="radar-switch" id="radar-switch">
-          <button type="button" data-radar-mode="ce4" class="active">Chang'e-4 / Yutu-2 (Farside GPR)</button>
-          <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
+        <div class="radar-body" id="radar-body">
+          <div class="radar-switch" id="radar-switch">
+            <button type="button" data-radar-mode="ce4" class="active">Chang'e-4 / Yutu-2 (Farside GPR)</button>
+            <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
+          </div>
+          <img id="radar-image" alt="Chang'e-4 radargram" />
+          <p class="hint" id="radar-caption"></p>
         </div>
-        <img id="radar-image" alt="Chang'e-4 radargram" />
-        <p class="hint" id="radar-caption"></p>
       </section>
+      <button type="button" class="radar-chip" id="radar-chip" hidden>Radargram</button>
 
       <section class="player" id="player">
         <div class="player-head">
@@ -160,6 +176,11 @@
             <button type="button" id="btn-play">Play</button>
             <button type="button" id="btn-stop">Stop</button>
           </div>
+        </div>
+        <div class="dock-modes" id="dock-modes">
+          <button type="button" data-dock="waveform" class="active">Waveform</button>
+          <button type="button" data-dock="spectrogram">Spectrogram</button>
+          <button type="button" data-dock="moveout">Multi-Station Moveout</button>
         </div>
         <canvas id="seismogram"></canvas>
         <div class="player-meta">

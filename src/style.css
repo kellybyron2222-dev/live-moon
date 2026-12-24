@@ -39,7 +39,8 @@ button.active, button:hover { border-color: var(--accent); color: white; }
 .map-label.station { color: #7ddec8; }
 .map-label.craft { color: #f0c36a; }
 .map-label.nest { color: #e7b0ea; }
-.map-label.radar { color: #9fe8ff; }
+.map-label.radar { color: #9fe8ff; max-width: min(240px, 46vw); white-space: normal; }
+.map-label.interior { color: #f4e2c4; font-size: 10px; max-width: 280px; white-space: normal; }
 .badge-short { display: none; }
 .mobile-bar { display: none; }
 
@@ -62,7 +63,7 @@ h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 .top-actions { display: flex; gap: 0.4rem; }
 
 .panel {
-  position: absolute; top: 4.6rem; bottom: 11.5rem; width: min(320px, calc(100vw - 1.5rem));
+  position: absolute; top: 4.6rem; bottom: 13.4rem; width: min(320px, calc(100vw - 1.5rem));
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   backdrop-filter: blur(10px); overflow: auto;
 }
@@ -96,21 +97,35 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
 .tour { display: grid; gap: 0.35rem; }
 .field input[type="search"] { width: 100%; background: #0c121a; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; }
 
+:root {
+  --radar-panel-width: min(300px, 24vw);
+  --radar-panel-max-h: min(30vh, 236px);
+}
 .radar-panel {
-  position: absolute; left: 50%; bottom: 11.55rem; transform: translateX(-50%);
-  width: min(520px, calc(100vw - 24rem));
-  max-height: min(48vh, 430px);
+  position: absolute; right: 0.75rem; left: auto; bottom: 13.45rem;
+  transform: none;
+  width: var(--radar-panel-width);
+  max-height: var(--radar-panel-max-h);
   overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-  padding: 0.45rem 0.6rem 0.4rem; z-index: 4;
+  padding: 0.45rem 0.6rem 0.4rem; z-index: 6;
 }
+.radar-panel.collapsed { display: none; }
 .radar-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.radar-head-actions { display: flex; gap: 0.3rem; }
 .radar-head button {
   width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 999px; line-height: 1; font-size: 1.15rem;
 }
+.radar-chip {
+  position: absolute; right: 0.75rem; bottom: 13.45rem;
+  z-index: 6; font-size: 0.74rem;
+}
+body.radar-docked .panel.right {
+  bottom: calc(13.45rem + var(--radar-panel-max-h) + 0.5rem);
+}
 .radar-switch { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0; }
 .radar-switch button { font-size: 0.7rem; padding: 0.22rem 0.5rem; }
-.radar-panel img { width: 100%; height: auto; max-height: 250px; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
+.radar-panel img { width: 100%; height: auto; max-height: 160px; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
 .radar-panel .hint { font-size: 0.72rem; margin: 0.3rem 0 0; }
 
 .player {
@@ -118,9 +133,24 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 0.65rem 0.8rem 0.55rem;
 }
+.dock-modes { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.dock-modes button { font-size: 0.74rem; padding: 0.22rem 0.55rem; }
+.interior-hud {
+  position: absolute; left: 21.6rem; top: 5.1rem; transform: none;
+  width: min(280px, calc(100vw - 23rem));
+  background: rgba(8, 12, 18, 0.9); border: 1px solid var(--line); border-radius: 12px;
+  padding: 0.55rem 0.7rem 0.45rem; z-index: 3; pointer-events: none;
+}
+.interior-hud strong { display: block; margin: 0.15rem 0 0.35rem; font-size: 0.86rem; }
+.interior-hud .row-item { display: grid; grid-template-columns: 10px 1fr; gap: 0.4rem; margin: 0.18rem 0; font-size: 0.72rem; color: #d5e4ef; }
+.interior-legend { display: grid; gap: 0.28rem; margin: 0.45rem 0 0.2rem; }
+.interior-legend .row-item { display: grid; grid-template-columns: 10px 1fr; gap: 0.4rem; align-items: start; font-size: 0.72rem; color: var(--muted); }
+.interior-legend .swatch { width: 10px; height: 10px; border-radius: 2px; margin-top: 0.2rem; }
+.catalog .multi { color: #7ddec8; }
 .player-head { display: flex; justify-content: space-between; gap: 0.8rem; align-items: center; }
 .player-kicker { color: var(--hist); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; }
 #seismogram { width: 100%; height: 92px; display: block; margin-top: 0.4rem; border-radius: 8px; }
+#seismogram.tall { height: 168px; }
 .player-meta { display: flex; justify-content: space-between; gap: 0.6rem; color: var(--muted); font-size: 0.74rem; margin-top: 0.3rem; }
 
 dialog {
@@ -187,14 +217,14 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     position: absolute;
     left: 0.6rem;
     right: 0.6rem;
-    bottom: 10.6rem;
+    bottom: 12.4rem;
     gap: 0.4rem;
     z-index: 5;
   }
   .mobile-bar button { flex: 1; }
   .panel {
     top: auto;
-    bottom: 13.4rem;
+    bottom: 15.2rem;
     width: calc(100vw - 1.2rem);
     max-height: 42vh;
     z-index: 6;
@@ -214,14 +244,19 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .panel.right.open { display: block; }
   .panel-toggle { display: none; }
   .radar-panel {
-    left: 0.6rem;
+    left: auto;
     right: 0.6rem;
-    bottom: 13.5rem;
+    bottom: 15.3rem;
     transform: none;
-    width: auto;
-    max-height: 36vh;
+    width: min(168px, 44vw);
+    max-height: 22vh;
   }
+  .radar-chip { right: 0.6rem; bottom: 15.3rem; }
+  body.radar-docked .panel.right { bottom: 0; }
+  .interior-hud { left: 0.6rem; top: 7.6rem; width: calc(100vw - 1.2rem); }
   .audit-dialog { width: calc(100vw - 0.8rem); max-height: 86vh; }
   #seismogram { height: 64px; }
+  #seismogram.tall { height: 118px; }
+  .dock-modes button { font-size: 0.68rem; padding: 0.18rem 0.45rem; }
   .player { padding: 0.5rem 0.65rem 0.45rem; }
 }

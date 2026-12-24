@@ -329,7 +329,7 @@ def build():
         "retrieved_utc": utc_mtime(os.path.join(ROOT, "raw/lmm3/ldem_4_uint.tif")) if os.path.exists(os.path.join(ROOT, "raw/lmm3/ldem_4_uint.tif")) else None,
         "retrieved_note": "Approximated by raw file modification time.",
         "raw_files": [raw_entry("raw/lmm3/ldem_4_uint.tif")],
-        "shipped_files": shipped(["textures/ldem_4_rg8.webp", "textures/ldem_4_u16.png", "textures/ldem_4_8bit_preview.webp", "textures/meta.json"]),
+        "shipped_files": shipped(["textures/ldem_4_rg8.webp", "textures/ldem_4_8bit_preview.webp", "textures/meta.json"]),
         "pipeline_scripts": scripts(["pipeline/10_fetch_sources.py", "pipeline/11_terrain_textures.py", "pipeline/lmm3_common.py", "pipeline/14_verify_assets.py"]),
         "coordinate_convention": "Same equirectangular 0-degree-centered layout as lroc_color. elevation_m = uint16 * 0.5 - 10000 (metres relative to the 1737.4 km reference sphere).",
         "processing_steps": [
@@ -435,7 +435,7 @@ def build():
         "status": "historic",
         "agency_and_citation": radar.get("attribution", "CNSA / CLEP; dataset compiled by Huaqing Cao (Zenodo, CC-BY-4.0)"),
         "source_urls": ["https://zenodo.org/records/14590856",
-                        "https://github.com/Giacomo-Roncoroni/LPR_CE4 (02_create_segy/CE4_coordinates, Yutu-2 path)"],
+                        "https://github.com/Giacomo-Roncoroni/LPR_CE4"],
         "retrieved_utc": utc_mtime(os.path.join(ROOT, rraw)) if os.path.exists(os.path.join(ROOT, rraw)) else None,
         "retrieved_note": "Approximated by raw file modification time. raw/CE4_LF_62.mat (772 B) is a failed earlier download (Zenodo 403 page), not data.",
         "raw_files": [raw_entry(p) for p in [rraw, "raw/lmm3/CE4_coordinates", "raw/CE4_LF_62.mat"]],
@@ -581,6 +581,37 @@ def build():
                 "Depth conversion needs an assumed subsurface radar velocity; SAR products give range resolution 25 m/pixel (label note).",
             ],
         })
+
+    # ---- published lunar velocity model (reference, not a downloaded waveform product)
+    ds.append({
+        "id": "lunar_velocity_model",
+        "name": "Published lunar interior velocity model for cutaway layers and predicted P/S travel times",
+        "status": "static",
+        "agency_and_citation": "Weber et al. (2011), Seismic Detection of the Lunar Core, Science 331, 309-312, doi:10.1126/science.1199375; Garcia et al. (2011), Very preliminary reference Moon model, PEPI 188, 96-113, doi:10.1016/j.pepi.2011.06.015.",
+        "source_urls": [
+            "https://doi.org/10.1126/science.1199375",
+            "https://doi.org/10.1016/j.pepi.2011.06.015",
+        ],
+        "retrieved_utc": None,
+        "retrieved_note": "No raw seismic file: layer radii and velocities are transcribed from the published papers into src/geophysics/interior.ts.",
+        "raw_files": [],
+        "shipped_files": [],
+        "pipeline_scripts": [],
+        "coordinate_convention": "Depth measured downward from the mean lunar radius 1737.4 km. Weber 2011 radii: partial-melt boundary 480 km, fluid outer core 330 km, solid inner core 240 km.",
+        "processing_steps": [
+            "Encode the published layered model in src/geophysics/interior.ts.",
+            "Use the model for Interior Cutaway colours, labels, and a 1-D spherical ray tracer.",
+            "Predicted P and S arrival markers are model travel times, not picks from the shipped Apollo traces.",
+        ],
+        "verification_checks": [
+            "Layer lookup returns crust at 0 km, upper mantle at 38 km, partial melt below 1257 km depth, fluid outer core with Vs = 0, and solid inner core inside 240 km radius.",
+        ],
+        "caveats": [
+            "Published reference model used for cutaway layers and predicted P/S travel times, not raw seismic picks.",
+            "Weber et al. (2011) and Garcia et al. (2011) report different core-radius estimates (about 330 km versus 380 km); this display uses the Weber radii specified for the cutaway.",
+            "Crustal Vp/Vs are shown as published ranges; the ray tracer uses representative mid-range crustal velocities.",
+        ],
+    })
 
     # ---- other shipped files not assigned to a dataset family
     assigned = {f["path"] for d in ds for f in d["shipped_files"]}

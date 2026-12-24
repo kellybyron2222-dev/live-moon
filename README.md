@@ -31,7 +31,7 @@ No working seismometer is currently on the Moon. The Apollo network ended on 30 
 
 See [DATA.md](DATA.md) for every `public/data/` path and JSON schema. The QC checklist is [docs/qc-checklist.md](docs/qc-checklist.md). Pipeline notes are in [pipeline/README.md](pipeline/README.md).
 
-Share links use query parameters, for example `?event=a14_sivb`, `?event=apollo14-sivb`, `?radar=1`, or `?kaguya=crisium`. Audit & Provenance opens the checksum manifest in `public/data/provenance.json`.
+Share links use query parameters, for example `?event=a14_sivb`, `?event=apollo14-sivb`, `?radar=1`, `?kaguya=crisium`, or `?event=a16_sivb&dock=moveout`. Audit & Provenance opens the checksum manifest in `public/data/provenance.json`. Interior cutaway layers and predicted P/S travel times use the published Weber et al. (2011) / Garcia et al. (2011) reference model.
 
 ## Deploy
 

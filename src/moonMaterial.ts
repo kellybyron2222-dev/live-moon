@@ -11,6 +11,7 @@ export interface MoonUniforms {
   uClipNormal: { value: THREE.Vector3 };
   uClipConst: { value: number };
   uClipOn: { value: number };
+  uOpacity: { value: number };
 }
 
 export function createMoonMaterial(
@@ -30,10 +31,13 @@ export function createMoonMaterial(
     uClipNormal: { value: new THREE.Vector3(1, 0, 0) },
     uClipConst: { value: 0 },
     uClipOn: { value: 0 },
+    uOpacity: { value: 1 },
   };
 
   return new THREE.ShaderMaterial({
     uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
+    transparent: true,
+    depthWrite: true,
     vertexShader: /* glsl */ `
       uniform sampler2D uDisp;
       uniform float uDispScale;
@@ -69,6 +73,7 @@ export function createMoonMaterial(
       uniform vec3 uClipNormal;
       uniform float uClipConst;
       uniform float uClipOn;
+      uniform float uOpacity;
       varying vec2 vUv;
       varying vec3 vNormalW;
       varying vec3 vWorld;
@@ -85,7 +90,7 @@ export function createMoonMaterial(
         // Night fill keeps the unlit hemisphere readable; the day side stays much brighter.
         vec3 night = albedo * 0.22 + vec3(0.018, 0.022, 0.032);
         vec3 color = mix(night, lit, day);
-        gl_FragColor = vec4(color, 1.0);
+        gl_FragColor = vec4(color, uOpacity);
       }
     `,
   });
