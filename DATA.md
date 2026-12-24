@@ -74,10 +74,28 @@ Ground track points are `[distance_m, lat, lon_0_360, north_m, east_m]`. Depth u
 
 Kaguya tracks are `[lat_deg, lon_east_0_360_deg, dist_km_from_segment_start]`. Displayed segments are the 2008 Mare Crisium (~1,152 km) and Mare Serenitatis (~1,277 km) 5 MHz SAR passes. Apparent depth is vacuum range at 25 m/pixel; real depth = apparent / sqrt(εr) with εr = 4.0 assumed.
 
+`radar/ce3_lpr.json` plus:
+
+- `radar/ce3_lpr_radargram.webp` — annotated Chang'e-3 channel 2B section
+- `radar/ce3_lpr_radargram_panel.webp` — panel image
+
+The Ding et al. record stores route distance and elevation for N105–N208. It has no per-trace latitude/longitude, so the globe curtain is placed at 44.12°N, 19.51°W. Depths are approximate and depend on the assumed dielectric εr.
+
+`radar/ce5_lrpr.json` plus:
+
+- `radar/ce5_lrpr_radargram.webp` — annotated Chang'e-5 LRPR section
+- `radar/ce5_lrpr_radargram_panel.webp` — panel image
+
+Chang'e-5 LRPR is a stationary 12-antenna array. Columns are antenna pairs versus two-way travel time. No uncalibrated depth axis is shipped.
+
+## Seismic catalog metadata
+
+`seismic/ilsa_events.json` — Chandrayaan-3 ILSA catalog metadata only: 236 transcribed ISRO events plus John et al. (2024, *Icarus*) Table 1. Raw waveforms are not shipped.
+
 ## DSN, provenance, tour, and credits
 
 - `dsn_config.json` — CORS-verified NASA DSN Now endpoint, 60 s poll, idle message, and the six lunar target codes `LRO`, `KPLO`, `THB`, `THC`, `CAPS`, `CH2O`.
-- `provenance.json` — machine-verifiable provenance for 13 dataset families, with raw MD5 and shipped SHA-256 checksums. Includes the Weber et al. (2011) / Garcia et al. (2011) velocity model used for cutaway layers and predicted P/S travel times (not raw seismic picks).
+- `provenance.json` — machine-verifiable provenance for 16 dataset families, with raw MD5 and shipped SHA-256 checksums. Includes the Weber et al. (2011) / Garcia et al. (2011) velocity model used for cutaway layers and predicted P/S travel times (not raw seismic picks).
 - `missions.json` — schema `live-moon/missions/v1`. Historic surface landings and upcoming geophysics pins. Latitude planetocentric; longitude east-positive 0–360°. Toggle from Layers: Landing Sites & Missions.
 - `tour.json` — ten guided stops covering Sprints 1–5. `event_id` values match catalog ids. Radar uses `radar_id` `ce4_lpr`; Kaguya uses `kaguya_id`; GRAIL profiles use `transect_id`.
 - `credits.json` — datasets, libraries, badges, and the honesty note rendered in the Credits modal.

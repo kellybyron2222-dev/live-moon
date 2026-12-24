@@ -161,14 +161,14 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
 .field input[type="search"] { width: 100%; background: #0c121a; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; }
 
 :root {
-  --radar-panel-width: min(300px, 24vw);
-  --radar-panel-max-h: min(30vh, 236px);
+  --radar-panel-width: min(340px, 28vw);
+  --radar-panel-max-h: min(52vh, 420px);
 }
 .radar-panel {
   position: absolute; right: 0.75rem; left: auto; bottom: 13.45rem;
   transform: none;
   width: var(--radar-panel-width);
-  max-height: var(--radar-panel-max-h);
+  max-height: min(52vh, 420px);
   overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 0.45rem 0.6rem 0.4rem; z-index: 6;
@@ -188,7 +188,11 @@ body.radar-docked .panel.right {
 }
 .radar-switch { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0; }
 .radar-switch button { font-size: 0.7rem; padding: 0.22rem 0.5rem; }
-.radar-panel img { width: 100%; height: auto; max-height: 160px; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
+#ilsa-panel { margin: 0.4rem 0 0.8rem; }
+#ilsa-panel .catalog { max-height: 220px; overflow: auto; }
+#ilsa-john li button.john, #ilsa-catalog li button.john { border-color: #f0c36a; }
+#btn-mission-ilsa { margin-top: 0.45rem; }
+.radar-panel img { width: 100%; height: auto; max-height: none; object-fit: contain; object-position: center top; display: block; border-radius: 8px; background: #000; }
 .radar-panel .hint { font-size: 0.72rem; margin: 0.3rem 0 0; }
 
 .libration-panel {
@@ -574,14 +578,35 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     transition: width 0.22s ease, transform 0.22s ease, opacity 0.22s ease;
   }
   body.rail-collapsed .panel.left {
-    width: 2.4rem;
-    overflow: hidden;
+    width: auto;
+    height: auto;
+    bottom: auto;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    pointer-events: none;
   }
   body.rail-collapsed .panel.left .panel-body { display: none; }
-  body.rail-collapsed .panel.left .rail-head { justify-content: center; padding: 0.4rem 0.2rem; }
-  body.rail-collapsed #btn-rail-collapse { transform: rotate(180deg); }
+  body.rail-collapsed .panel.left .rail-head {
+    justify-content: flex-start;
+    padding: 0;
+  }
+  body.rail-collapsed #btn-rail-collapse {
+    pointer-events: auto;
+    transform: none;
+    width: auto;
+    min-width: 2.6rem;
+    height: 2.2rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    background: rgba(8, 12, 18, 0.9);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
   body.rail-collapsed .time-scrubber {
-    left: calc(0.75rem + 2.4rem + 0.55rem);
+    left: 0.75rem;
   }
 }
 

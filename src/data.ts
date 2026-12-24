@@ -4,6 +4,12 @@ import type {
   DsnConfig,
   EventCatalog,
   GravityLegend,
+  Ce3Lpr,
+  Ce5Lrpr,
+  IlsaCatalog,
+  IlsaCatalogEvent,
+  IlsaClass,
+  IlsaJohnRecord,
   KaguyaLrs,
   LegendSpec,
   LunarMission,
@@ -395,6 +401,213 @@ interface RawKaguya {
   };
   interpretation_notes?: string[];
   tracks?: RawKaguyaTrack[];
+}
+
+const CE3_LAT = 44.12;
+const CE3_LON = 340.49;
+const CE5_LAT = 43.06;
+const CE5_LON = 308.08;
+const MOON_RADIUS_M = 1_737_400;
+
+function classifyIlsa(cls: string, johnEvent?: string): IlsaClass {
+  const text = `${cls} ${johnEvent ?? ""}`.toLowerCase();
+  if (text.includes("rover")) return "Rover movement";
+  if (text.includes("uncorrelated")) return "Uncorrelated";
+  return "Payload";
+}
+
+function johnUtcFromId(eventId: string): string {
+  const stamp = eventId.replace(/[CU]$/, "");
+  if (!/^\d{14}$/.test(stamp)) return "";
+  return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)} UTC`;
+}
+
+function ce3TrackFromDistance(distanceM: number[]): Array<{ lat: number; lon: number; distM: number }> {
+  if (distanceM.length < 2) return [];
+  const step = Math.max(1, Math.floor(distanceM.length / 80));
+  const sampled = distanceM.filter((_, i) => i % step === 0 || i === distanceM.length - 1);
+  const dist0 = sampled[0] ?? 0;
+  const cosLat = Math.cos((CE3_LAT * Math.PI) / 180);
+  return sampled.map((distM) => {
+    const eastM = distM - dist0;
+    const dLon = ((eastM / (MOON_RADIUS_M * Math.max(cosLat, 0.2))) * 180) / Math.PI;
+    return { lat: CE3_LAT, lon: CE3_LON + dLon, distM };
+  });
+}
+
+interface RawCe3 {
+  schema?: string;
+  dataset?: string;
+  attribution?: string;
+  interpretation_caveat?: string;
+  status?: string;
+  images?: { panel?: string; annotated?: string };
+  horizontal_axis?: {
+    n_traces?: number;
+    distance_range_m?: [number, number];
+    distance_m_by_trace?: number[];
+  };
+  elevation_profile?: { range_m?: [number, number] };
+  vertical_axis?: { displayed_apparent_depth_range_m_eps1?: [number, number] };
+}
+
+export async function loadCe3Lpr(): Promise<Ce3Lpr | null> {
+  const raw = await fetchJson<RawCe3>("radar/ce3_lpr.json");
+  if (raw?.schema !== "live-moon/radar/ce3-lpr/v1") return null;
+  const distance = raw.horizontal_axis?.distance_m_by_trace ?? [];
+  const track = ce3TrackFromDistance(distance);
+  if (track.length < 2) return null;
+  const distRange = raw.horizontal_axis?.distance_range_m ?? [distance[0] ?? 0, distance[distance.length - 1] ?? 0];
+  const elev = raw.elevation_profile?.range_m ?? [0, 0];
+  const depth = raw.vertical_axis?.displayed_apparent_depth_range_m_eps1 ?? [-2.39, 17.7];
+  return {
+    id: "ce3_lpr",
+    name: "Chang'e-3 Yutu LPR Channel 2B",
+    dataset: raw.dataset ?? "",
+    attribution: raw.attribution ?? "",
+    caveat: raw.interpretation_caveat ?? "",
+    status: raw.status ?? "Historic (Yutu rover GPR survey, December 2013). Not live.",
+    lat: CE3_LAT,
+    lon: CE3_LON,
+    distanceMinM: distRange[0],
+    distanceMaxM: distRange[1],
+    elevationMinM: elev[0],
+    elevationMaxM: elev[1],
+    nTraces: raw.horizontal_axis?.n_traces ?? distance.length,
+    apparentDepthMinM: depth[0],
+    apparentDepthMaxM: depth[1],
+    panel: `radar/${raw.images?.panel ?? "ce3_lpr_radargram_panel.webp"}`,
+    annotated: `radar/${raw.images?.annotated ?? "ce3_lpr_radargram.webp"}`,
+    track,
+  };
+}
+
+interface RawCe5 {
+  schema?: string;
+  dataset?: string;
+  attribution?: string;
+  interpretation_caveat?: string;
+  status?: string;
+  geometry?: string;
+  images?: { panel?: string; annotated?: string };
+  label_fields?: {
+    start_date_time?: string;
+    stop_date_time?: string;
+    sample_interval_ps?: number;
+  };
+  qc?: { n_traces?: number };
+  traces?: unknown[];
+}
+
+export async function loadCe5Lrpr(): Promise<Ce5Lrpr | null> {
+  const raw = await fetchJson<RawCe5>("radar/ce5_lrpr.json");
+  if (raw?.schema !== "live-moon/radar/ce5-lrpr/v1") return null;
+  return {
+    id: "ce5_lrpr",
+    name: "Chang'e-5 LRPR",
+    dataset: raw.dataset ?? "",
+    attribution: raw.attribution ?? "",
+    caveat: raw.interpretation_caveat ?? "",
+    status: raw.status ?? "Historic (lander-mounted stationary radar, December 2020). Not live.",
+    geometry: raw.geometry ?? "",
+    lat: CE5_LAT,
+    lon: CE5_LON,
+    startUtc: raw.label_fields?.start_date_time ?? "2020-12-01T17:15:59.515Z",
+    stopUtc: raw.label_fields?.stop_date_time ?? "",
+    nTraces: raw.qc?.n_traces ?? raw.traces?.length ?? 132,
+    nAntennas: 12,
+    sampleIntervalPs: raw.label_fields?.sample_interval_ps ?? 18.315,
+    panel: `radar/${raw.images?.panel ?? "ce5_lrpr_radargram_panel.webp"}`,
+    annotated: `radar/${raw.images?.annotated ?? "ce5_lrpr_radargram.webp"}`,
+  };
+}
+
+interface RawIlsaJohn {
+  event_id?: string;
+  event?: string;
+  duration_s?: string;
+}
+
+interface RawIlsaEvent {
+  event_id?: string;
+  time?: string;
+  cls?: string;
+  duration_s?: number | null;
+  verdict?: string;
+  in_john2024_table1?: boolean;
+}
+
+interface RawIlsa {
+  schema?: string;
+  dataset?: string;
+  status?: string;
+  instrument_location?: { site?: string; lat?: number; lon_east?: number };
+  waveforms?: { included?: boolean; reason?: string };
+  john2024_table1?: {
+    citation?: string;
+    note?: string;
+    records?: RawIlsaJohn[];
+  };
+  isro_event_list_transcription?: { events?: RawIlsaEvent[] };
+  cross_check_john_vs_transcription?: Array<{
+    john_event_id?: string;
+    match?: string;
+    transcription_event_id?: string;
+    transcription_class?: string;
+    offset_s?: number;
+  }>;
+  cross_check_note?: string;
+}
+
+export async function loadIlsaCatalog(): Promise<IlsaCatalog | null> {
+  const raw = await fetchJson<RawIlsa>("seismic/ilsa_events.json");
+  if (raw?.schema !== "live-moon/seismic/ilsa-catalog/v1") return null;
+  const checks = raw.cross_check_john_vs_transcription ?? [];
+  const checkByJohn = new Map(checks.map((row) => [row.john_event_id ?? "", row]));
+  const johnRecords: IlsaJohnRecord[] = (raw.john2024_table1?.records ?? []).map((rec) => {
+    const eventId = rec.event_id ?? "";
+    const check = checkByJohn.get(eventId);
+    const cross = check
+      ? check.match === "exact"
+        ? `Cross-check: exact match to transcription ${check.transcription_event_id} (${check.transcription_class}).`
+        : `Cross-check: ${check.match} match to ${check.transcription_event_id} (${check.transcription_class}${
+            check.offset_s != null ? `, offset ${check.offset_s} s` : ""
+          }).`
+      : "Cross-check note unavailable.";
+    return {
+      eventId,
+      event: rec.event ?? "",
+      durationS: rec.duration_s ?? "",
+      classification: classifyIlsa("", rec.event),
+      utc: johnUtcFromId(eventId),
+      crossCheck: cross,
+    };
+  });
+  const events: IlsaCatalogEvent[] = (raw.isro_event_list_transcription?.events ?? []).map((row) => ({
+    eventId: row.event_id ?? "",
+    timeUtc: row.time ? `${row.time} UTC` : "",
+    cls: row.cls ?? "",
+    classification: classifyIlsa(row.cls ?? ""),
+    durationS: typeof row.duration_s === "number" ? row.duration_s : null,
+    verdict: row.verdict ?? "",
+    inJohnTable1: Boolean(row.in_john2024_table1),
+  }));
+  if (events.length !== 236 || johnRecords.length !== 9) return null;
+  return {
+    id: "ilsa_catalog",
+    dataset: raw.dataset ?? "",
+    status: raw.status ?? "",
+    site: raw.instrument_location?.site ?? "Chandrayaan-3 Vikram lander",
+    lat: raw.instrument_location?.lat ?? -69.37,
+    lon: raw.instrument_location?.lon_east ?? 32.32,
+    waveformsIncluded: Boolean(raw.waveforms?.included),
+    waveformReason: raw.waveforms?.reason ?? "",
+    johnCitation: raw.john2024_table1?.citation ?? "",
+    johnNote: raw.john2024_table1?.note ?? "",
+    crossCheckNote: raw.cross_check_note ?? "",
+    johnRecords,
+    events,
+  };
 }
 
 export async function loadKaguyaLrs(): Promise<KaguyaLrs | null> {
