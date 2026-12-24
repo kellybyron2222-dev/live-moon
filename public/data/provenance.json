@@ -1324,8 +1324,8 @@
    "shipped_files": [
     {
      "path": "public/data/ephem/spacecraft.json",
-     "bytes": 803836,
-     "sha256": "b702f3b09e4d1c89cf985c517aa763e50fbe47727abbece70304d05d62beb674"
+     "bytes": 803364,
+     "sha256": "34e309f4c05a4d9601cd895a4d153ae48027781092ac88d9add73aad04d5b005"
     }
    ],
    "pipeline_scripts": [

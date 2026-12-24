@@ -115,6 +115,24 @@ button.badge { cursor: pointer; }
 .panel.left { left: 0.75rem; }
 .panel.right { right: 0.75rem; }
 .panel-toggle { display: none; margin: 0.6rem; }
+.rail-head { display: none; }
+#btn-presentation { font-size: 0.74rem; }
+.presentation-exit {
+  display: none;
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  z-index: 30;
+  background: rgba(8, 12, 18, 0.42);
+  border-color: rgba(231, 238, 245, 0.28);
+  color: rgba(231, 238, 245, 0.88);
+  font-size: 0.72rem;
+  padding: 0.22rem 0.55rem;
+  backdrop-filter: blur(8px);
+}
+.dock-check { margin: 0; font-size: 0.74rem; color: var(--muted); }
+#btn-export-seismic-csv { margin-left: auto; }
+#btn-export-seismic-png { margin-left: 0; }
 .panel-body { padding: 0.85rem 0.95rem 1.1rem; }
 h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .row, .stack, .filters, .player-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
@@ -219,7 +237,7 @@ body.scrub-open .libration-panel { top: 12.4rem; }
 body.tour-active .panel.right { display: none; }
 body.tour-active .player { opacity: 0.92; }
 .transect-panel {
-  position: absolute; left: 0.75rem; bottom: 11.55rem; z-index: 6;
+  position: absolute; left: 0.75rem; bottom: 14.15rem; z-index: 6;
   width: min(360px, calc(50vw - 1.5rem));
   max-height: 232px;
   overflow: auto;
@@ -230,10 +248,17 @@ body.tour-active .player { opacity: 0.92; }
 .transect-panel canvas { width: 100%; height: 128px; display: block; border-radius: 8px; background: #070b10; }
 .transect-panel .hint { font-size: 0.7rem; margin: 0.2rem 0 0; }
 .transect-chip {
-  position: absolute; left: 0.75rem; bottom: 11.55rem; z-index: 6; font-size: 0.74rem;
+  position: absolute; left: 0.75rem; bottom: 14.15rem; z-index: 6; font-size: 0.74rem;
 }
 body.transect-docked .panel.left {
-  bottom: calc(11.55rem + 232px + 0.4rem);
+  bottom: calc(14.15rem + 232px + 0.4rem);
+}
+body.dock-tall .transect-panel,
+body.dock-tall .transect-chip {
+  bottom: 18.9rem;
+}
+body.dock-tall.transect-docked .panel.left {
+  bottom: calc(18.9rem + 232px + 0.4rem);
 }
 
 .player {
@@ -243,7 +268,7 @@ body.transect-docked .panel.left {
 }
 .dock-modes { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; align-items: center; }
 .dock-modes button { font-size: 0.74rem; padding: 0.22rem 0.55rem; }
-#btn-export-seismic-png { margin-left: auto; }
+#btn-export-seismic-csv { margin-left: auto; }
 .interior-hud {
   position: absolute; left: 21.6rem; top: 5.1rem; transform: none;
   width: min(280px, calc(100vw - 23rem));
@@ -368,7 +393,7 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     padding: 0;
     font-size: 1.05rem;
   }
-  #btn-time, #btn-audit, #btn-credits, #btn-libration, #btn-shortcuts { display: none; }
+  #btn-time, #btn-audit, #btn-credits, #btn-libration, #btn-shortcuts, #btn-presentation { display: none; }
   #btn-more { display: inline-flex; align-items: center; justify-content: center; }
   #btn-share { width: 44px; }
   .more-menu:not([hidden]) {
@@ -464,6 +489,7 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   }
   .mobile-sheet-body .panel-body,
   .mobile-sheet-body #seismic-core { padding: 0; }
+  .mobile-sheet-body .desktop-only-rail { display: none; }
   .mobile-sheet .player,
   .mobile-sheet .radar-panel,
   .mobile-sheet .transect-panel,
@@ -530,4 +556,56 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .dock-modes button { font-size: 0.68rem; padding: 0.28rem 0.45rem; min-height: 36px; }
   .player { padding: 0.5rem 0.65rem 0.45rem; }
   .check, .stack button, .row button, .filters button { min-height: 40px; }
+}
+
+@media (min-width: 768px) {
+  .rail-head {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.35rem 0.45rem 0;
+  }
+  #btn-rail-collapse {
+    width: 1.8rem;
+    height: 1.8rem;
+    padding: 0;
+    font-size: 1rem;
+  }
+  .panel.left {
+    transition: width 0.22s ease, transform 0.22s ease, opacity 0.22s ease;
+  }
+  body.rail-collapsed .panel.left {
+    width: 2.4rem;
+    overflow: hidden;
+  }
+  body.rail-collapsed .panel.left .panel-body { display: none; }
+  body.rail-collapsed .panel.left .rail-head { justify-content: center; padding: 0.4rem 0.2rem; }
+  body.rail-collapsed #btn-rail-collapse { transform: rotate(180deg); }
+  body.rail-collapsed .time-scrubber {
+    left: calc(0.75rem + 2.4rem + 0.55rem);
+  }
+}
+
+body.presentation .topbar,
+body.presentation .panel,
+body.presentation .player,
+body.presentation .radar-panel,
+body.presentation .transect-panel,
+body.presentation .radar-chip,
+body.presentation .transect-chip,
+body.presentation .time-scrubber,
+body.presentation .libration-panel,
+body.presentation .interior-hud,
+body.presentation .mission-card,
+body.presentation .mobile-bar,
+body.presentation .mobile-sheet,
+body.presentation .mobile-tour-bar,
+body.presentation .reset-view,
+body.presentation .more-menu,
+body.presentation #labels,
+body.presentation .share-toast {
+  display: none !important;
+}
+body.presentation .presentation-exit:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
 }

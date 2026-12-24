@@ -1,8 +1,10 @@
-import { predictArrivals } from "./geophysics/interior";
+import { catalogArrival } from "./geophysics/arrivals";
+import { epicentralDistance, predictArrivals } from "./geophysics/interior";
 import { computeStft, dbToUnit, infernoRgb, type StftResult } from "./geophysics/stft";
+import { maxCurveTimeS, travelTimeAtDelta, travelTimeCurve, type TravelTimeCurve } from "./geophysics/travelTime";
 import type { MoonEvent, Station, TraceFile } from "./types";
 
-export type DockMode = "waveform" | "spectrogram" | "moveout";
+export type DockMode = "waveform" | "spectrogram" | "moveout" | "traveltime";
 
 export interface SpectrogramSource {
   samples: ArrayLike<number>;
@@ -24,12 +26,40 @@ export class SeismogramView {
   private spectrogram: StftResult | null = null;
   private spectrogramNote = "";
   private spectrogramImage: ImageData | null = null;
+  private showPredictedArrivals = true;
+  private hoverStation: string | null = null;
+  private pCurve: TravelTimeCurve | null = null;
+  private sCurve: TravelTimeCurve | null = null;
+  private travelMarkers: Array<{
+    station: string;
+    deltaDeg: number;
+    pTheo: number | null;
+    sTheo: number | null;
+    pObs: number | null;
+    sObs: number | null;
+    source: string;
+  }> = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Seismogram canvas unavailable");
     this.ctx = ctx;
+    canvas.addEventListener("pointermove", (ev) => this.handleTravelHover(ev));
+    canvas.addEventListener("pointerleave", () => {
+      if (!this.hoverStation) return;
+      this.hoverStation = null;
+      if (this.mode === "traveltime") this.draw();
+    });
+  }
+
+  setPredictedArrivalsVisible(on: boolean): void {
+    this.showPredictedArrivals = on;
+    this.draw();
+  }
+
+  predictedArrivalsVisible(): boolean {
+    return this.showPredictedArrivals;
   }
 
   setMode(mode: DockMode): void {
@@ -47,6 +77,9 @@ export class SeismogramView {
 
   setEvent(event: MoonEvent | null): void {
     this.event = event;
+    this.pCurve = null;
+    this.sCurve = null;
+    this.hoverStation = null;
   }
 
   setTraces(traces: TraceFile[]): void {
@@ -98,17 +131,25 @@ export class SeismogramView {
     modeLabel: string;
   }): HTMLCanvasElement | null {
     const plot = document.createElement("canvas");
-    plot.width = 1480;
-    plot.height = this.mode === "waveform" ? 280 : 420;
+    plot.width = this.mode === "waveform" ? 1480 : Math.max(640, this.canvas.width);
+    plot.height = this.mode === "waveform" ? 280 : Math.max(168, this.canvas.height);
+    plot.setAttribute("aria-hidden", "true");
+    plot.style.cssText = `position:fixed;left:-10000px;top:0;width:${plot.width}px;height:${plot.height}px;pointer-events:none;`;
+    document.body.appendChild(plot);
     const prevCanvas = this.canvas;
     const prevCtx = this.ctx;
     const prevImage = this.spectrogramImage;
     const plotCtx = plot.getContext("2d");
-    if (!plotCtx) return null;
+    if (!plotCtx) {
+      plot.remove();
+      return null;
+    }
     this.canvas = plot;
     this.ctx = plotCtx;
     this.spectrogramImage = null;
     plotCtx.setTransform(1, 0, 0, 1, 0, 0);
+    plotCtx.direction = "ltr";
+    plotCtx.textAlign = "left";
     try {
       this.draw();
     } finally {
@@ -120,9 +161,12 @@ export class SeismogramView {
 
     const canvas = document.createElement("canvas");
     canvas.width = 1680;
-    canvas.height = plot.height + 168;
+    canvas.height = Math.round((plot.height / plot.width) * 1600) + 168;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
+    if (!ctx) {
+      plot.remove();
+      return null;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -133,7 +177,8 @@ export class SeismogramView {
     ctx.font = "18px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(`${meta.modeLabel}  ·  Origin ${meta.originUtc}`, 40, 80);
     ctx.fillText(`Station(s): ${meta.stations}`, 40, 108);
-    ctx.drawImage(plot, 40, 128);
+    ctx.drawImage(plot, 40, 128, 1600, Math.round((plot.height / plot.width) * 1600));
+    plot.remove();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#8aa0b5";
     ctx.font = "16px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -155,6 +200,7 @@ export class SeismogramView {
   draw(): void {
     if (this.mode === "spectrogram") this.drawSpectrogram();
     else if (this.mode === "moveout") this.drawMoveout();
+    else if (this.mode === "traveltime") this.drawTravelTime();
     else this.drawWaveform();
   }
 
@@ -209,6 +255,28 @@ export class SeismogramView {
       plot(duration, "rgba(125, 222, 200, 0.28)");
       plot(duration * Math.max(this.progress, 0), "#7ddec8");
 
+      if (this.showPredictedArrivals && this.event?.lat != null && this.event.lon != null) {
+        const station = this.stations.find((item) => item.id === trace.station);
+        if (station) {
+          const pred = predictArrivals(this.event.lat, this.event.lon, this.event.depthKm, station.lat, station.lon);
+          const mark = (timeS: number | null, color: string, label: string) => {
+            if (timeS == null) return;
+            const x = ((trace.eventOffsetS + timeS) / duration) * w;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1, w / 1100);
+            ctx.beginPath();
+            ctx.moveTo(x, y0 + 2);
+            ctx.lineTo(x, y0 + rowH - 2);
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.font = `${Math.max(10, rowH * 0.16)}px ui-monospace, monospace`;
+            ctx.fillText(label, x + 3, y0 + rowH - 6);
+          };
+          mark(pred.pTimeS, "#4de2ff", "P");
+          mark(pred.sTimeS, "#f0b429", "S");
+        }
+      }
+
       ctx.fillStyle = "#d5e4ef";
       const labelSize = Math.max(11, rowH * 0.18);
       ctx.font = `${labelSize}px ui-monospace, monospace`;
@@ -227,6 +295,8 @@ export class SeismogramView {
     const w = canvas.width;
     const h = canvas.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, w, h);
     if (!this.spectrogram || this.spectrogram.nTime < 1) {
@@ -238,7 +308,7 @@ export class SeismogramView {
     const spec = this.spectrogram;
     const left = 46;
     const right = 54;
-    const top = 18;
+    const top = Math.max(22, Math.round(h * 0.12));
     const bottom = 22;
     const plotW = Math.max(8, w - left - right);
     const plotH = Math.max(8, h - top - bottom);
@@ -291,7 +361,10 @@ export class SeismogramView {
     ctx.lineTo(x, top + plotH);
     ctx.stroke();
     ctx.fillStyle = "#93a6b8";
-    ctx.fillText(this.spectrogramNote, left, 12);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    ctx.fillText(this.spectrogramNote, left, Math.max(12, Math.round(h * 0.07)));
   }
 
   private drawMoveout(): void {
@@ -394,5 +467,186 @@ export class SeismogramView {
     ctx.fillStyle = "#93a6b8";
     ctx.font = `${Math.max(10, h * 0.06)}px ui-monospace, monospace`;
     ctx.fillText("Aligned on origin UTC · predicted P/S from Weber/Garcia reference model", left, h - 6);
+  }
+
+  private ensureTravelCurves(): void {
+    const depth = this.event?.depthKm ?? 0;
+    if (this.pCurve && this.pCurve.depthKm === depth && this.sCurve) return;
+    this.pCurve = travelTimeCurve("P", depth, 1);
+    this.sCurve = travelTimeCurve("S", depth, 1);
+  }
+
+  private rebuildTravelMarkers(): void {
+    this.travelMarkers = [];
+    if (!this.event || this.event.lat == null || this.event.lon == null) return;
+    const stations = new Map(this.stations.map((s) => [s.id, s]));
+    const seen = new Set<string>();
+    for (const trace of this.uniqueStationTraces()) {
+      if (seen.has(trace.station)) continue;
+      seen.add(trace.station);
+      const station = stations.get(trace.station);
+      if (!station) continue;
+      const { deg } = epicentralDistance(this.event.lat, this.event.lon, station.lat, station.lon);
+      const depth = this.event.depthKm ?? 0;
+      const catalog = catalogArrival(this.event.id, trace.station);
+      this.travelMarkers.push({
+        station: trace.station,
+        deltaDeg: deg,
+        pTheo: travelTimeAtDelta(deg, "P", depth),
+        sTheo: travelTimeAtDelta(deg, "S", depth),
+        pObs: catalog?.pS ?? null,
+        sObs: catalog?.sS ?? null,
+        source: catalog?.source ?? "No catalog pick for this station",
+      });
+    }
+  }
+
+  private travelPlotBox(): { left: number; top: number; plotW: number; plotH: number; tMax: number } {
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const left = 52;
+    const right = 16;
+    const top = 22;
+    const bottom = 28;
+    this.ensureTravelCurves();
+    const tMax = Math.max(60, maxCurveTimeS([this.pCurve!, this.sCurve!]) * 1.08);
+    return {
+      left,
+      top,
+      plotW: Math.max(8, w - left - right),
+      plotH: Math.max(8, h - top - bottom),
+      tMax,
+    };
+  }
+
+  private handleTravelHover(ev: PointerEvent): void {
+    if (this.mode !== "traveltime") return;
+    this.rebuildTravelMarkers();
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = this.canvas.width / Math.max(1, rect.width);
+    const x = (ev.clientX - rect.left) * dpr;
+    const y = (ev.clientY - rect.top) * dpr;
+    const box = this.travelPlotBox();
+    let best: string | null = null;
+    let bestD = 18 * dpr;
+    for (const marker of this.travelMarkers) {
+      const mx = box.left + (marker.deltaDeg / 180) * box.plotW;
+      const times = [marker.pTheo, marker.sTheo, marker.pObs, marker.sObs].filter((v): v is number => v != null);
+      for (const t of times) {
+        const my = box.top + (1 - t / box.tMax) * box.plotH;
+        const d = Math.hypot(mx - x, my - y);
+        if (d < bestD) {
+          bestD = d;
+          best = marker.station;
+        }
+      }
+    }
+    if (best !== this.hoverStation) {
+      this.hoverStation = best;
+      this.draw();
+    }
+  }
+
+  private drawTravelTime(): void {
+    const { ctx, canvas } = this;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#070b10";
+    ctx.fillRect(0, 0, w, h);
+    this.ensureTravelCurves();
+    this.rebuildTravelMarkers();
+    const box = this.travelPlotBox();
+    ctx.strokeStyle = "rgba(164,196,214,0.28)";
+    ctx.strokeRect(box.left, box.top, box.plotW, box.plotH);
+    ctx.fillStyle = "#93a6b8";
+    ctx.font = `${Math.max(10, h * 0.055)}px ui-monospace, monospace`;
+    ctx.fillText("T–Δ  Weber/Garcia Tau-p  ·  0–180°", box.left, 14);
+    ctx.fillText("0°", box.left, h - 8);
+    ctx.fillText("180°", box.left + box.plotW - 36, h - 8);
+    ctx.fillText(`${box.tMax.toFixed(0)} s`, 6, box.top + 10);
+    ctx.fillText("0 s", 6, box.top + box.plotH);
+
+    const drawCurve = (curve: TravelTimeCurve, color: string) => {
+      ctx.beginPath();
+      let started = false;
+      for (const sample of curve.samples) {
+        if (sample.timeS == null) {
+          started = false;
+          continue;
+        }
+        const x = box.left + (sample.deltaDeg / 180) * box.plotW;
+        const y = box.top + (1 - sample.timeS / box.tMax) * box.plotH;
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.4, w / 900);
+      ctx.stroke();
+    };
+    drawCurve(this.pCurve!, "#4de2ff");
+    drawCurve(this.sCurve!, "#f0b429");
+    ctx.fillStyle = "#4de2ff";
+    ctx.fillText("P", box.left + 8, box.top + 14);
+    ctx.fillStyle = "#f0b429";
+    ctx.fillText("S", box.left + 24, box.top + 14);
+
+    if (!this.event) {
+      ctx.fillStyle = "#8aa0b5";
+      ctx.fillText("Select an event to overlay Apollo station Δ and catalog arrivals", box.left + 48, box.top + 14);
+      return;
+    }
+
+    for (const marker of this.travelMarkers) {
+      const x = box.left + (marker.deltaDeg / 180) * box.plotW;
+      const plotMark = (timeS: number | null, color: string, filled: boolean) => {
+        if (timeS == null) return;
+        const y = box.top + (1 - timeS / box.tMax) * box.plotH;
+        ctx.beginPath();
+        ctx.arc(x, y, filled ? 4.2 : 3.4, 0, Math.PI * 2);
+        if (filled) {
+          ctx.fillStyle = color;
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      };
+      plotMark(marker.pTheo, "#4de2ff", true);
+      plotMark(marker.sTheo, "#f0b429", true);
+      plotMark(marker.pObs, "#e9fff8", false);
+      plotMark(marker.sObs, "#ffd7c8", false);
+      ctx.fillStyle = "#d5e4ef";
+      ctx.font = `${Math.max(10, h * 0.06)}px ui-monospace, monospace`;
+      ctx.fillText(marker.station, x + 5, box.top + box.plotH - 6);
+    }
+
+    const hover = this.travelMarkers.find((marker) => marker.station === this.hoverStation);
+    if (hover) {
+      const residual = (obs: number | null, theo: number | null) =>
+        obs != null && theo != null ? `${(obs - theo).toFixed(1)} s` : "n/a";
+      const lines = [
+        `${hover.station}  Δ ${hover.deltaDeg.toFixed(2)}°`,
+        `Theo P ${hover.pTheo?.toFixed(1) ?? "n/a"} s   S ${hover.sTheo?.toFixed(1) ?? "n/a"} s`,
+        `Catalog P ${hover.pObs?.toFixed(1) ?? "n/a"} s   S ${hover.sObs?.toFixed(1) ?? "n/a"} s`,
+        `Residual P ${residual(hover.pObs, hover.pTheo)}   S ${residual(hover.sObs, hover.sTheo)}`,
+        hover.source,
+      ];
+      const boxW = Math.min(w - 16, 420);
+      const boxH = 18 * lines.length + 10;
+      ctx.fillStyle = "rgba(8,12,18,0.92)";
+      ctx.fillRect(w - boxW - 10, 8, boxW, boxH);
+      ctx.strokeStyle = "rgba(164,196,214,0.35)";
+      ctx.strokeRect(w - boxW - 10, 8, boxW, boxH);
+      ctx.fillStyle = "#e7eef5";
+      ctx.font = `${Math.max(10, h * 0.055)}px ui-monospace, monospace`;
+      lines.forEach((line, i) => ctx.fillText(line, w - boxW - 2, 24 + i * 16));
+    } else {
+      ctx.fillStyle = "#8aa0b5";
+      ctx.fillText("Filled = Tau-p prediction · open = Nakamura catalog pick · hover a station", box.left + 48, box.top + 14);
+    }
   }
 }
