@@ -313,6 +313,7 @@ function renderInteriorLegend(): void {
   const show = cut > 0.02;
   $("interior-legend").hidden = !show;
   $("interior-hud").hidden = !show;
+  syncMobileColdOpen();
 }
 
 function setDockMode(mode: DockMode): void {
@@ -1474,7 +1475,9 @@ function syncMobileColdOpen(): void {
   const hint = document.getElementById("mobile-hint");
   const pill = document.getElementById("mobile-phase-pill");
   if (pill) pill.hidden = !mobile;
-  if (hint) hint.hidden = !mobile || mobileHintDismissed;
+  const hud = document.getElementById("interior-hud");
+  const hudVisible = !!hud && !hud.hidden;
+  if (hint) hint.hidden = !mobile || mobileHintDismissed || hudVisible;
 }
 
 function openRadarLightbox(): void {

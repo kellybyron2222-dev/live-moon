@@ -280,26 +280,26 @@ body.tour-active .player { opacity: 0.92; }
 .transect-panel {
   position: absolute; left: 0.75rem; bottom: 14.15rem; z-index: 6;
   width: min(360px, calc(50vw - 1.5rem));
-  max-height: 232px;
+  max-height: 248px;
   overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 0.4rem 0.55rem 0.35rem;
 }
 .transect-panel.collapsed { display: none; }
-.transect-panel canvas { width: 100%; height: 128px; display: block; border-radius: 8px; background: #070b10; }
+.transect-panel canvas { width: 100%; height: 144px; display: block; border-radius: 8px; background: #070b10; }
 .transect-panel .hint { font-size: 0.7rem; margin: 0.2rem 0 0; }
 .transect-chip {
   position: absolute; left: 0.75rem; bottom: 14.15rem; z-index: 6; font-size: 0.74rem;
 }
 body.transect-docked .panel.left {
-  bottom: calc(14.15rem + 232px + 0.4rem);
+  bottom: calc(14.15rem + 248px + 0.4rem);
 }
 body.dock-tall .transect-panel,
 body.dock-tall .transect-chip {
   bottom: 18.9rem;
 }
 body.dock-tall.transect-docked .panel.left {
-  bottom: calc(18.9rem + 232px + 0.4rem);
+  bottom: calc(18.9rem + 248px + 0.4rem);
 }
 
 .player {
@@ -328,7 +328,7 @@ body.player-collapsed .transect-panel,
 body.player-collapsed .transect-chip,
 body.player-collapsed .mission-card { bottom: 3.5rem; }
 body.player-collapsed.transect-docked .panel.left {
-  bottom: calc(3.5rem + 232px + 0.4rem);
+  bottom: calc(3.5rem + 248px + 0.4rem);
 }
 body.player-collapsed.radar-docked .panel.right {
   bottom: calc(3.5rem + var(--radar-panel-max-h) + 0.5rem);
@@ -500,6 +500,7 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   }
   .mobile-hint.faded { opacity: 0; pointer-events: none; }
   body.mobile-sheet-open .mobile-hint { display: none; }
+  #interior-hud:not([hidden]) ~ .mobile-hint { display: none; }
   #btn-more { display: inline-flex; align-items: center; justify-content: center; }
   #btn-share { width: 44px; }
   .more-menu:not([hidden]) {

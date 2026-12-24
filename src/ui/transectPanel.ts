@@ -180,12 +180,37 @@ export class TransectPanel {
     const padR = Math.max(12, w * 0.02);
     const padT = Math.max(22, h * 0.09);
     const gap = Math.max(16, h * 0.045);
-    const padB = Math.max(22, h * 0.055);
     const plotW = w - padL - padR;
+    const distMax = this.samples[this.samples.length - 1].distanceKm || 1;
+    const elev = this.samples.map((s) => s.elevationKm);
+    const moho = this.samples.map((s) => s.elevationKm - s.crustKm);
+    const zMax = Math.max(...elev) + 2;
+    const zMin = Math.min(...moho) - 8;
+    const exportPlotW = 1600 - 72 - Math.max(46, (1600 - 72) * 0.08) - Math.max(12, (1600 - 72) * 0.02);
+    const exportH = 980 - 188;
+    const exportPadT = Math.max(22, exportH * 0.09);
+    const exportGap = Math.max(16, exportH * 0.045);
+    const exportPadB = Math.max(22, exportH * 0.055);
+    const exportTopH = (exportH - exportPadT - exportPadB - exportGap) * 0.42;
+    const exportBotH = exportH - (exportPadT + exportTopH + exportGap) - exportPadB;
+    const exaggeration = verticalExaggeration(distMax, zMax - zMin, exportPlotW, exportBotH);
+    const crustTitle = `Topography + crust / Moho (km) · VE ×${exaggeration.toFixed(1)}`;
+    const titleFontPx = Math.max(11, h * 0.038);
+    const legendFontPx = Math.max(10, h * 0.032);
+    ctx.font = `${titleFontPx}px ui-monospace, monospace`;
+    const titleW = ctx.measureText(crustTitle).width;
+    ctx.font = `${legendFontPx}px ui-monospace, monospace`;
+    const legendItemGap = Math.max(10, legendFontPx * 0.85);
+    const crustLabelW = ctx.measureText("crust").width;
+    const mohoLabelW = ctx.measureText("Moho").width;
+    const mantleLabelW = ctx.measureText("upper mantle").width;
+    const legendW = crustLabelW + legendItemGap + mohoLabelW + legendItemGap + mantleLabelW;
+    const legendSameRow = titleW + 14 + legendW <= plotW;
+    const basePadB = Math.max(22, h * 0.055);
+    const padB = legendSameRow ? basePadB : basePadB + Math.max(16, legendFontPx + 6);
     const topH = (h - padT - padB - gap) * 0.42;
     const botY = padT + topH + gap;
     const botH = h - botY - padB;
-    const distMax = this.samples[this.samples.length - 1].distanceKm || 1;
 
     const bouguer = this.samples.map((s) => s.bouguerMgal);
     const bMin = Math.min(-50, ...bouguer);
@@ -240,18 +265,6 @@ export class TransectPanel {
       }
     }
 
-    const elev = this.samples.map((s) => s.elevationKm);
-    const moho = this.samples.map((s) => s.elevationKm - s.crustKm);
-    const zMax = Math.max(...elev) + 2;
-    const zMin = Math.min(...moho) - 8;
-    const exportPlotW = 1600 - 72 - Math.max(46, (1600 - 72) * 0.08) - Math.max(12, (1600 - 72) * 0.02);
-    const exportH = 980 - 188;
-    const exportPadT = Math.max(22, exportH * 0.09);
-    const exportGap = Math.max(16, exportH * 0.045);
-    const exportPadB = Math.max(22, exportH * 0.055);
-    const exportTopH = (exportH - exportPadT - exportPadB - exportGap) * 0.42;
-    const exportBotH = exportH - (exportPadT + exportTopH + exportGap) - exportPadB;
-    const exaggeration = verticalExaggeration(distMax, zMax - zMin, exportPlotW, exportBotH);
     this.drawFrame(
       ctx,
       h,
@@ -259,7 +272,7 @@ export class TransectPanel {
       botY,
       plotW,
       botH,
-      `Topography + crust / Moho (km) · VE ×${exaggeration.toFixed(1)}`,
+      crustTitle,
       `${zMax.toFixed(0)}`,
       `${zMin.toFixed(0)}`,
     );
@@ -315,14 +328,16 @@ export class TransectPanel {
     ctx.strokeStyle = "#7ddec8";
     ctx.stroke();
 
-    ctx.font = `${Math.max(10, h * 0.032)}px ui-monospace, monospace`;
-    const legendY = Math.max(12, botY - 4);
+    ctx.font = `${legendFontPx}px ui-monospace, monospace`;
+    const titleY = Math.max(11, botY - 8);
+    const legendY = legendSameRow ? titleY : botY + botH + Math.max(12, legendFontPx + 2);
+    const legendX = legendSameRow ? padL + plotW - legendW : padL;
     ctx.fillStyle = "#c4a574";
-    ctx.fillText("crust", padL + 8, legendY);
+    ctx.fillText("crust", legendX, legendY);
     ctx.fillStyle = "#7ddec8";
-    ctx.fillText("Moho", padL + 52, legendY);
+    ctx.fillText("Moho", legendX + crustLabelW + legendItemGap, legendY);
     ctx.fillStyle = "#c9a08a";
-    ctx.fillText("upper mantle", padL + 96, legendY);
+    ctx.fillText("upper mantle", legendX + crustLabelW + legendItemGap + mohoLabelW + legendItemGap, legendY);
 
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText("0 km", padL, h - 6);
