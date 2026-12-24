@@ -41,6 +41,7 @@ button.active, button:hover { border-color: var(--accent); color: white; }
 .map-label.nest { color: #e7b0ea; }
 .map-label.radar { color: #9fe8ff; max-width: min(240px, 46vw); white-space: normal; }
 .map-label.transect { color: #f0c36a; font-weight: 700; }
+.map-label.mission { color: #ffe2a8; }
 .map-label.interior { color: #f4e2c4; font-size: 10px; max-width: 280px; white-space: normal; }
 .badge-short { display: none; }
 .mobile-bar { display: none; }
@@ -59,10 +60,12 @@ h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
 .badge { font-size: 0.72rem; border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem 0.55rem; background: transparent; }
 button.badge { cursor: pointer; }
 .badge.live { color: var(--live); }
+.badge.scrub { color: var(--near); border-color: rgba(240, 195, 106, 0.55); }
 .badge.near { color: var(--near); }
 .badge.hist { color: var(--hist); }
 .badge.static { color: #9fd0ea; }
-.top-actions { display: flex; gap: 0.4rem; }
+.top-actions { display: flex; gap: 0.35rem; flex-wrap: nowrap; justify-content: flex-end; }
+.top-actions button { padding: 0.28rem 0.58rem; font-size: 0.78rem; }
 
 .panel {
   position: absolute; top: 4.6rem; bottom: 13.4rem; width: min(320px, calc(100vw - 1.5rem));
@@ -142,6 +145,34 @@ body.radar-docked .panel.right {
   z-index: 9; background: #123028; color: #d9fff4; border: 1px solid var(--live);
   border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.8rem;
 }
+.time-scrubber {
+  position: absolute; top: 4.15rem;
+  left: calc(0.75rem + min(320px, calc(100vw - 1.5rem)) + 0.55rem);
+  right: calc(0.75rem + min(320px, calc(100vw - 1.5rem)) + 0.55rem);
+  z-index: 8; width: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 0.5rem 0.7rem 0.55rem;
+}
+.time-scrubber .scrub-head { display: flex; justify-content: space-between; align-items: center; }
+.time-scrubber .scrub-head button { width: 1.7rem; height: 1.7rem; padding: 0; font-size: 1.1rem; }
+.time-scrubber input[type="range"] { width: 100%; margin: 0.25rem 0 0.4rem; }
+.scrub-controls { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.scrub-controls button, .scrub-speed { font-size: 0.74rem; }
+.scrub-speed { display: flex; gap: 0.3rem; align-items: center; color: var(--muted); }
+.scrub-speed select {
+  background: #0c121a; color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0.22rem 0.45rem;
+}
+.time-scrubber .hint { margin: 0.35rem 0 0; font-size: 0.7rem; }
+.mission-card {
+  position: absolute; left: 50%; bottom: 13.6rem; transform: translateX(-50%);
+  z-index: 7; width: min(340px, calc(100vw - 2rem));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 0.5rem 0.7rem 0.6rem;
+}
+.mission-card strong { display: block; margin: 0.15rem 0 0.25rem; }
+body.scrub-open .libration-panel { top: 12.4rem; }
+body.tour-active .panel.right { display: none; }
+body.tour-active .player { opacity: 0.92; }
 .transect-panel {
   position: absolute; left: 0.75rem; bottom: 11.55rem; z-index: 6;
   width: min(360px, calc(50vw - 1.5rem));
@@ -241,7 +272,7 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .badge { font-size: 0.66rem; padding: 0.14rem 0.42rem; }
   .badge-short { display: inline; }
   .badge-long { display: none; }
-  .top-actions { margin-left: auto; }
+  .top-actions { margin-left: auto; flex-wrap: wrap; }
   .top-actions button { padding: 0.28rem 0.55rem; font-size: 0.72rem; }
   #btn-audit { max-width: 7.4rem; }
   .mobile-bar {
@@ -285,6 +316,11 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   }
   .radar-chip { right: 0.6rem; bottom: 15.3rem; }
   .libration-panel { top: 7.4rem; right: 0.6rem; left: 0.6rem; width: auto; }
+  .time-scrubber { top: 7.15rem; left: 0.6rem; right: 0.6rem; width: auto; }
+  body.tour-active .panel.right { display: none; }
+  body.tour-active .panel.right.open { display: block; }
+  .mission-card { bottom: 15.4rem; }
+  body.scrub-open .libration-panel { top: 16.6rem; }
   .transect-panel {
     left: 0.6rem; right: 0.6rem; bottom: 12.55rem;
     width: auto; max-height: 20vh;

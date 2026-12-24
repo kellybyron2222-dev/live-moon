@@ -31,7 +31,7 @@ No working seismometer is currently on the Moon. The Apollo network ended on 30 
 
 See [DATA.md](DATA.md) for every `public/data/` path and JSON schema. The QC checklist is [docs/qc-checklist.md](docs/qc-checklist.md). Pipeline notes are in [pipeline/README.md](pipeline/README.md).
 
-Share links use query parameters, for example `?event=a14_sivb`, `?event=apollo14-sivb`, `?radar=1`, `?kaguya=crisium`, `?cutaway=1`, `?view=spectrogram`, `?view=moveout`, or `?transect=imbrium`. Preset transects are `imbrium`, `orientale`, `spa`, and `dichotomy`. Audit & Provenance opens the checksum manifest in `public/data/provenance.json`. Interior cutaway layers and predicted P/S travel times use the published Weber et al. (2011) / Garcia et al. (2011) reference model. Geophysical profiles sample the shipped LOLA RG8, GRAIL Bouguer, and Wieczorek Model 1 crust rasters.
+Share links use query parameters, for example `?event=a14_sivb`, `?event=apollo14-sivb`, `?radar=1`, `?kaguya=crisium`, `?cutaway=1`, `?view=spectrogram`, `?view=moveout`, `?transect=imbrium`, `?missions=1`, or `?t=2026-12-26T08:30:00.000Z`. Preset transects are `imbrium`, `orientale`, `spa`, and `dichotomy`. The topbar Time button opens a UTC scrubber across the shipped Horizons window; when the clock is more than 60 s from real time the LIVE badge becomes TIME-SCRUB. Audit & Provenance opens the checksum manifest in `public/data/provenance.json`. Interior cutaway layers and predicted P/S travel times use the published Weber et al. (2011) / Garcia et al. (2011) reference model. Geophysical profiles sample the shipped LOLA RG8, GRAIL Bouguer, and Wieczorek Model 1 crust rasters.
 
 ## Deploy
 

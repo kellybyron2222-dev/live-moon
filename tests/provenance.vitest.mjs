@@ -38,7 +38,7 @@ describe("provenance shipped_files integrity", () => {
 
   it("records credits.json and tour.json with live checksums", () => {
     const byPath = Object.fromEntries(shippedEntries().map((file) => [file.path, file]));
-    for (const rel of ["public/data/credits.json", "public/data/tour.json"]) {
+    for (const rel of ["public/data/credits.json", "public/data/tour.json", "public/data/missions.json"]) {
       const file = byPath[rel];
       expect(file, rel).toBeTruthy();
       const buf = readFileSync(join(root, rel));

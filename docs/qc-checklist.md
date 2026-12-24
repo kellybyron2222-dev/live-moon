@@ -47,7 +47,9 @@ Tour stops: `public/data/tour.json`. Credits: `public/data/credits.json`.
 - [ ] Kaguya LRS sections (if included) follow their orbit ground tracks.
 
 ## Phase 6: polish + share
-- [ ] Guided tour runs through all 7 stops in order, with correct badge, caption and camera per stop.
+- [ ] Guided tour runs through all 10 stops in order, with correct badge, caption and camera per stop.
+- [ ] Time scrubber: clock button opens the UTC bar; Play/Pause and 1×/60×/3600×/86400× update terminator, libration, and all five orbiters; LIVE badge becomes amber TIME-SCRUB when |Δt| > 60 s and returns to green LIVE on Live Now.
+- [ ] Landing Sites & Missions pins stay off by default, fly-to with Follow Earth off, and inspect cards show agency, date, and notes.
 - [ ] Share links (`?event=…`, tour stop) reopen the same state; credits panel lists every dataset and library in `credits.json`.
 - [ ] DSN indicator (if included) shows "idle" honestly when no lunar craft is tracked.
 - [ ] Smooth on a laptop; usable on a phone.

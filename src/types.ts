@@ -282,7 +282,40 @@ export interface TourStop {
   cutaway: boolean;
   event_id?: string;
   radar_id?: string;
+  kaguya_id?: string;
+  transect_id?: string;
+  dock?: "waveform" | "spectrogram" | "moveout";
+  missions?: boolean;
+  rays?: boolean;
+  follow_earth?: boolean;
   caption: string;
+}
+
+export type MissionKind = "historic_surface" | "upcoming_geophysics";
+
+export interface LunarMission {
+  id: string;
+  name: string;
+  kind: MissionKind;
+  agency: string;
+  date: string;
+  lat: number;
+  lon: number;
+  site: string;
+  status: string;
+  notes: string;
+}
+
+export interface MissionsFile {
+  schema: string;
+  generated_utc: string;
+  longitude_convention: string;
+  latitude_convention: string;
+  frame: string;
+  source_primary: string;
+  source_urls: string[];
+  caveat: string;
+  missions: LunarMission[];
 }
 
 export interface CreditsFile {

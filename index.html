@@ -33,12 +33,40 @@
           <span class="badge hist"><span class="badge-short">Historic</span><span class="badge-long">Historic · Apollo / GRAIL / radar</span></span>
         </div>
         <div class="top-actions">
+          <button type="button" id="btn-time" aria-expanded="false" aria-controls="time-scrubber" title="Time scrubber">Time</button>
           <button type="button" id="btn-audit">Audit &amp; Provenance</button>
           <button type="button" id="btn-credits">Credits</button>
           <button type="button" id="btn-libration">Astronomy</button>
           <button type="button" id="btn-share">Share Link</button>
         </div>
       </header>
+
+      <section class="time-scrubber" id="time-scrubber" hidden>
+        <div class="scrub-head">
+          <div class="player-kicker">UTC clock · Horizons window</div>
+          <button type="button" id="btn-scrub-close" aria-label="Close time scrubber">×</button>
+        </div>
+        <p class="readout" id="scrub-readout">—</p>
+        <input type="range" id="scrub-slider" min="0" max="1000" step="1" value="0" aria-label="Scrub UTC across the ephemeris window" />
+        <div class="scrub-controls">
+          <button type="button" data-step-hours="-24">−1 d</button>
+          <button type="button" data-step-hours="-1">−1 h</button>
+          <button type="button" id="btn-scrub-play">Play</button>
+          <button type="button" data-step-hours="1">+1 h</button>
+          <button type="button" data-step-hours="24">+1 d</button>
+          <label class="scrub-speed">
+            Speed
+            <select id="scrub-speed">
+              <option value="1">1× Live</option>
+              <option value="60">60×</option>
+              <option value="3600">3600× · 1 hr/s</option>
+              <option value="86400">86400× · 1 day/s</option>
+            </select>
+          </label>
+          <button type="button" id="btn-scrub-live">Live Now</button>
+        </div>
+        <p class="hint">Scrubbing or playing updates the terminator, libration, sub-solar / sub-Earth points, and all five orbiter positions. Outside ±60 s of real time the LIVE badge becomes TIME-SCRUB.</p>
+      </section>
 
       <aside class="libration-panel" id="libration-panel" hidden>
         <div class="radar-head">
@@ -49,6 +77,15 @@
         <dl class="kv" id="libration-kv"></dl>
       </aside>
       <div class="share-toast" id="share-toast" hidden>Link copied</div>
+      <aside class="mission-card" id="mission-card" hidden>
+        <div class="radar-head">
+          <div class="player-kicker" id="mission-kicker">Landing site</div>
+          <button type="button" id="btn-mission-close" aria-label="Close mission card">×</button>
+        </div>
+        <strong id="mission-title">—</strong>
+        <p class="hint" id="mission-meta"></p>
+        <p class="hint" id="mission-notes"></p>
+      </aside>
 
       <nav class="mobile-bar" id="mobile-bar" aria-label="Mobile panels">
         <button type="button" id="btn-mobile-layers">Layers</button>
@@ -122,6 +159,7 @@
           <label class="check"><input type="checkbox" id="toggle-rays" checked /> Seismic Ray Paths</label>
           <p class="hint" id="ray-note">Predicted P (cyan) and S (amber) rays from the Weber/Garcia reference model, not raw picks. Shown when an event is selected.</p>
           <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
+          <label class="check"><input type="checkbox" id="toggle-missions" /> Landing Sites &amp; Missions</label>
           <label class="check"><input type="checkbox" id="toggle-follow-earth" checked /> Follow Earth</label>
           <label class="check"><input type="checkbox" id="toggle-radar" /> Chang'e-4 radar section</label>
           <button type="button" id="btn-fly-radar">Fly to Yutu-2 traverse</button>

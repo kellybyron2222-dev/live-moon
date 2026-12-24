@@ -32,7 +32,7 @@ test("tour stops resolve to real catalog and radar ids", () => {
   const catalog = data("events.json");
   const ids = new Set(catalog.events.rows.map((row) => row[0]));
   const tour = data("tour.json");
-  assert.equal(tour.length, 7);
+  assert.equal(tour.length, 10);
   for (const stop of tour) {
     if (stop.event_id) assert.ok(ids.has(stop.event_id), stop.event_id);
     if (stop.radar_id) assert.equal(stop.radar_id, "ce4_lpr");
