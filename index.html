@@ -25,7 +25,7 @@
       <header class="topbar">
         <div class="brand">
           <span class="brand-kicker">Observatory</span>
-          <h1>Live Moon Model</h1>
+          <h1><span class="title-desktop">Live Moon Model</span><span class="title-mobile">LIVE MOON</span></h1>
         </div>
         <div class="badges" id="badges">
           <button type="button" class="badge live" id="badge-live" aria-expanded="false" aria-controls="libration-panel"><span class="badge-short">Live</span><span class="badge-long">Live · astronomy-engine</span></button>
@@ -37,10 +37,17 @@
           <button type="button" id="btn-audit">Audit &amp; Provenance</button>
           <button type="button" id="btn-credits">Credits</button>
           <button type="button" id="btn-libration">Astronomy</button>
-          <button type="button" id="btn-share">Share Link</button>
+          <button type="button" id="btn-share" aria-label="Share link"><span class="share-desktop">Share Link</span><span class="share-mobile" aria-hidden="true">↗</span></button>
           <button type="button" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+          <button type="button" id="btn-more" aria-label="More" aria-expanded="false" aria-controls="more-menu">⋯</button>
         </div>
       </header>
+      <div class="more-menu" id="more-menu" hidden>
+        <button type="button" id="btn-more-audit">Audit</button>
+        <button type="button" id="btn-more-shortcuts">Shortcuts</button>
+        <button type="button" id="btn-more-reset">Reset View</button>
+        <button type="button" id="btn-more-credits">Credits</button>
+      </div>
 
       <section class="time-scrubber" id="time-scrubber" hidden>
         <div class="scrub-head">
@@ -89,11 +96,24 @@
       </aside>
 
       <nav class="mobile-bar" id="mobile-bar" aria-label="Mobile panels">
-        <button type="button" id="btn-mobile-layers">Layers</button>
-        <button type="button" id="btn-mobile-catalog">Catalog</button>
-        <button type="button" id="btn-mobile-audit">Audit</button>
-        <button type="button" id="btn-mobile-shortcuts" aria-label="Keyboard shortcuts">?</button>
+        <button type="button" id="btn-tab-layers" data-mobile-tab="layers" aria-pressed="false">Layers</button>
+        <button type="button" id="btn-tab-seismic" data-mobile-tab="seismic" aria-pressed="false">Seismic</button>
+        <button type="button" id="btn-tab-gravity" data-mobile-tab="gravity" aria-pressed="false">Gravity</button>
+        <button type="button" id="btn-tab-radar" data-mobile-tab="radar" aria-pressed="false">Radar</button>
+        <button type="button" id="btn-tab-tour" data-mobile-tab="tour" aria-pressed="false">Tour</button>
       </nav>
+      <section class="mobile-sheet" id="mobile-sheet" hidden>
+        <button type="button" class="mobile-sheet-handle" id="mobile-sheet-handle" aria-label="Resize or close sheet"></button>
+        <div class="mobile-sheet-head">
+          <strong id="mobile-sheet-title">Layers</strong>
+          <div class="mobile-sheet-actions">
+            <button type="button" id="btn-mobile-sheet-expand" aria-label="Expand sheet">▴</button>
+            <button type="button" id="btn-mobile-sheet-close" aria-label="Close sheet">×</button>
+          </div>
+        </div>
+        <div class="mobile-sheet-body" id="mobile-sheet-body"></div>
+      </section>
+      <button type="button" class="reset-view" id="btn-reset-view" aria-label="Reset view" title="Reset view">⌖</button>
 
       <aside class="mobile-tour-bar" id="mobile-tour-bar" hidden aria-label="Mobile tour controls">
         <div class="mobile-tour-copy">
@@ -134,6 +154,7 @@
           </label>
           <p class="readout" id="clock-readout">—</p>
 
+          <div id="gravity-block">
           <h2>Surface layer</h2>
           <div class="stack" id="layer-switch">
             <button type="button" data-layer="optical" class="active">Optical terrain</button>
@@ -147,6 +168,7 @@
             <div class="legend-scale"><span id="legend-min"></span><span id="legend-max"></span></div>
             <p class="hint" id="legend-source"></p>
           </div>
+          </div>
 
           <h2>Cutaway</h2>
           <label class="field">
@@ -156,6 +178,7 @@
           <p class="hint">Weber et al. (2011) / Garcia et al. (2011) layers: crust, upper and lower mantle, partial-melt boundary, fluid outer core, solid inner core. Deep moonquake nests sit near 700–1200 km.</p>
           <div class="interior-legend" id="interior-legend" hidden></div>
 
+          <div id="gravity-transect">
           <h2>Geophysics transect</h2>
           <div class="stack" id="transect-presets">
             <button type="button" data-transect="imbrium">Mare Imbrium Mascon</button>
@@ -168,6 +191,7 @@
             <button type="button" id="btn-clear-transect">Clear</button>
           </div>
           <p class="hint" id="transect-draw-hint">Historic LOLA + GRAIL profiles. Draw Transect, then click two points on the Moon.</p>
+          </div>
 
           <h2>Overlays</h2>
           <label class="check"><input type="checkbox" id="toggle-rays" checked /> Seismic Ray Paths</label>
@@ -175,6 +199,7 @@
           <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
           <label class="check"><input type="checkbox" id="toggle-missions" /> Landing Sites &amp; Missions</label>
           <label class="check"><input type="checkbox" id="toggle-follow-earth" checked /> Follow Earth</label>
+          <div id="radar-block">
           <label class="check"><input type="checkbox" id="toggle-radar" /> Chang'e-4 radar section</label>
           <button type="button" id="btn-fly-radar">Fly to Yutu-2 traverse</button>
           <p class="hint" id="radar-scale-note" hidden>
@@ -188,6 +213,7 @@
           <p class="hint" id="kaguya-scale-note" hidden>
             Kaguya LRS curtains follow the real 1,150–1,280 km 2008 ground tracks and stand above the mare floors with labeled vertical exaggeration. Apparent depth is vacuum range; real depth assumes εr = 4.0.
           </p>
+          </div>
           <p class="hint" id="dsn-status">DSN: checking…</p>
           <p class="hint layers-footer">Press <kbd>?</kbd> for keyboard shortcuts.</p>
         </div>
@@ -195,7 +221,7 @@
 
       <aside class="panel right" id="panel-right">
         <button type="button" class="panel-toggle" data-panel="panel-right">Catalog</button>
-        <div class="panel-body">
+        <div class="panel-body" id="seismic-core">
           <h2>Moon phase</h2>
           <p class="readout big" id="phase-readout">—</p>
           <dl class="kv" id="astro-kv"></dl>

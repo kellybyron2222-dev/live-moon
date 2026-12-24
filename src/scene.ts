@@ -31,6 +31,13 @@ import type {
   Station,
   TraceFile,
 } from "./types";
+import {
+  isMobileLayout,
+  isTouchUi,
+  MOBILE_PICK_RADIUS_PX,
+  nearestWithinRadius,
+  rendererPixelRatio,
+} from "./ui/touchPick";
 
 export interface ScenePick {
   kind: "station" | "event" | "craft" | "mission" | "surface";
@@ -129,7 +136,6 @@ export class MoonScene {
   constructor(canvas: HTMLCanvasElement, labelRoot: HTMLElement) {
     this.labelRoot = labelRoot;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x03050a, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.localClippingEnabled = true;
@@ -142,6 +148,7 @@ export class MoonScene {
     this.controls.minDistance = 1.12;
     this.controls.maxDistance = 16;
     this.controls.target.set(0, 0, 0);
+    this.applyInputProfile();
 
     this.scene.add(makeStarfield());
     this.scene.add(
@@ -846,7 +853,7 @@ export class MoonScene {
       .multiplyScalar(Math.cos(oblique))
       .addScaledVector(side, Math.sin(oblique))
       .normalize();
-    const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 860px)").matches;
+    const mobile = typeof window !== "undefined" && isMobileLayout();
     const dist = mobile ? distance * 1.35 : distance;
     const cameraPos = mid.clone().addScaledVector(viewDir, dist);
     const target = mid.clone();
@@ -1089,53 +1096,12 @@ export class MoonScene {
     ];
     const hits = this.raycaster.intersectObjects(objects, false);
     if (hits[0]) {
-      const hit = hits[0];
-      if (hit.object.userData.kind === "event-batch" && hit.instanceId != null) {
-        const batch = this.eventBatches.find((b) => b.mesh === hit.object);
-        const id = batch?.ids[hit.instanceId];
-        const event = this.catalogEvents.find((e) => e.id === id);
-        if (event) {
-          return {
-            kind: "event",
-            id: event.id,
-            label: event.name,
-            detail: `${event.type.replaceAll("_", " ")} · ${event.time}`,
-          };
-        }
-      }
-      const data = hit.object.userData as { kind: ScenePick["kind"]; id: string };
-      if (data.kind === "station") {
-        const station = this.catalogStations.find((s) => s.id === data.id);
-        return {
-          kind: "station",
-          id: data.id,
-          label: station?.name ?? data.id,
-          detail: station ? `${station.lat.toFixed(2)}°, ${station.lon.toFixed(2)}°E` : "",
-        };
-      }
-      if (data.kind === "craft") {
-        const craft = this.craftViews.find((c) => c.data.key === data.id);
-        const p = hit.object.position;
-        const alt = p.length() * MOON_RADIUS_KM - MOON_RADIUS_KM;
-        const ll = sceneToLatLon(p);
-        return {
-          kind: "craft",
-          id: data.id,
-          label: craft?.data.name ?? data.id,
-          detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
-        };
-      }
-      if (data.kind === "mission") {
-        const mission = this.catalogMissions.find((m) => m.id === data.id);
-        return {
-          kind: "mission",
-          id: data.id,
-          label: mission?.name ?? data.id,
-          detail: mission
-            ? `${mission.agency} · ${mission.date} · ${mission.lat.toFixed(3)}°, ${mission.lon.toFixed(3)}°E`
-            : "",
-        };
-      }
+      const resolved = this.resolveHit(hits[0]);
+      if (resolved) return resolved;
+    }
+    if (isTouchUi()) {
+      const slop = this.nearestScreenPick(clientX, clientY, canvas, MOBILE_PICK_RADIUS_PX);
+      if (slop) return slop;
     }
     const moonHit = this.raycaster.intersectObject(this.moon, false)[0];
     if (moonHit) {
@@ -1150,13 +1116,167 @@ export class MoonScene {
     return null;
   }
 
+  resetView(): void {
+    this.fly = null;
+    this.controls.minDistance = 1.12;
+    this.camera.position.set(0, 0.35, 3.15);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+  }
+
+  applyInputProfile(): void {
+    const touch = isTouchUi();
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = touch ? 0.08 : 0.05;
+    this.controls.rotateSpeed = touch ? 0.62 : 1;
+    this.controls.zoomSpeed = touch ? 0.88 : 1;
+    this.controls.enablePan = !touch;
+    this.renderer.setPixelRatio(rendererPixelRatio(window.devicePixelRatio || 1, touch));
+  }
+
   resize(): void {
     const canvas = this.renderer.domElement;
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
+    this.applyInputProfile();
     this.camera.aspect = w / Math.max(h, 1);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+  }
+
+  private resolveHit(hit: THREE.Intersection): ScenePick | null {
+    if (hit.object.userData.kind === "event-batch" && hit.instanceId != null) {
+      const batch = this.eventBatches.find((b) => b.mesh === hit.object);
+      const id = batch?.ids[hit.instanceId];
+      const event = this.catalogEvents.find((e) => e.id === id);
+      if (event) {
+        return {
+          kind: "event",
+          id: event.id,
+          label: event.name,
+          detail: `${event.type.replaceAll("_", " ")} · ${event.time}`,
+        };
+      }
+    }
+    const data = hit.object.userData as { kind: ScenePick["kind"]; id: string };
+    if (data.kind === "station") {
+      const station = this.catalogStations.find((s) => s.id === data.id);
+      return {
+        kind: "station",
+        id: data.id,
+        label: station?.name ?? data.id,
+        detail: station ? `${station.lat.toFixed(2)}°, ${station.lon.toFixed(2)}°E` : "",
+      };
+    }
+    if (data.kind === "craft") {
+      const craft = this.craftViews.find((c) => c.data.key === data.id);
+      const p = hit.object.position;
+      const alt = p.length() * MOON_RADIUS_KM - MOON_RADIUS_KM;
+      const ll = sceneToLatLon(p);
+      return {
+        kind: "craft",
+        id: data.id,
+        label: craft?.data.name ?? data.id,
+        detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+      };
+    }
+    if (data.kind === "mission") {
+      const mission = this.catalogMissions.find((m) => m.id === data.id);
+      return {
+        kind: "mission",
+        id: data.id,
+        label: mission?.name ?? data.id,
+        detail: mission
+          ? `${mission.agency} · ${mission.date} · ${mission.lat.toFixed(3)}°, ${mission.lon.toFixed(3)}°E`
+          : "",
+      };
+    }
+    return null;
+  }
+
+  private nearestScreenPick(
+    clientX: number,
+    clientY: number,
+    canvas: HTMLCanvasElement,
+    radiusPx: number,
+  ): ScenePick | null {
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const w = rect.width;
+    const h = rect.height;
+    const camDir = this.camera.position.clone().normalize();
+    const candidates: Array<ScenePick & { x: number; y: number; visible: boolean }> = [];
+    const consider = (world: THREE.Vector3, pick: ScenePick) => {
+      if (world.clone().normalize().dot(camDir) < 0.08) return;
+      const projected = world.clone().project(this.camera);
+      if (projected.z < -1 || projected.z > 1) return;
+      candidates.push({
+        ...pick,
+        x: (projected.x * 0.5 + 0.5) * w,
+        y: (-projected.y * 0.5 + 0.5) * h,
+        visible: true,
+      });
+    };
+    for (const child of this.stations.children) {
+      const data = child.userData as { kind?: string; id?: string };
+      if (data.kind !== "station" || !data.id) continue;
+      const station = this.catalogStations.find((s) => s.id === data.id);
+      consider(child.position, {
+        kind: "station",
+        id: data.id,
+        label: station?.name ?? data.id,
+        detail: station ? `${station.lat.toFixed(2)}°, ${station.lon.toFixed(2)}°E` : "",
+      });
+    }
+    const dummy = new THREE.Object3D();
+    for (const batch of this.eventBatches) {
+      if (!batch.mesh.visible) continue;
+      for (let i = 0; i < batch.ids.length; i++) {
+        batch.mesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        const event = this.catalogEvents.find((e) => e.id === batch.ids[i]);
+        if (!event) continue;
+        consider(dummy.position, {
+          kind: "event",
+          id: event.id,
+          label: event.name,
+          detail: `${event.type.replaceAll("_", " ")} · ${event.time}`,
+        });
+      }
+    }
+    for (const child of this.craftGroup.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const data = child.userData as { kind?: string; id?: string };
+      if (data.kind !== "craft" || !data.id) continue;
+      const craft = this.craftViews.find((c) => c.data.key === data.id);
+      const p = child.position;
+      const alt = p.length() * MOON_RADIUS_KM - MOON_RADIUS_KM;
+      const ll = sceneToLatLon(p);
+      consider(p, {
+        kind: "craft",
+        id: data.id,
+        label: craft?.data.name ?? data.id,
+        detail: `alt ${alt.toFixed(0)} km · ground ${ll.lat.toFixed(1)}°, ${ll.lon.toFixed(1)}°E`,
+      });
+    }
+    if (this.missionsGroup.visible) {
+      for (const child of this.missionsGroup.children) {
+        if (!(child instanceof THREE.Mesh) || child.geometry.type !== "SphereGeometry") continue;
+        const data = child.userData as { kind?: string; id?: string };
+        if (data.kind !== "mission" || !data.id) continue;
+        const mission = this.catalogMissions.find((m) => m.id === data.id);
+        consider(child.position, {
+          kind: "mission",
+          id: data.id,
+          label: mission?.name ?? data.id,
+          detail: mission
+            ? `${mission.agency} · ${mission.date} · ${mission.lat.toFixed(3)}°, ${mission.lon.toFixed(3)}°E`
+            : "",
+        });
+      }
+    }
+    return nearestWithinRadius(candidates, x, y, radiusPx);
   }
 
   render(): void {
@@ -1403,26 +1523,33 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   let right = w - pad;
   let bottom = h - pad;
   const topbar = document.querySelector(".topbar");
-  if (topbar) top = Math.max(top, topbar.getBoundingClientRect().bottom + (w < 860 ? 18 : 8));
+  if (topbar) top = Math.max(top, topbar.getBoundingClientRect().bottom + (w < 768 ? 18 : 8));
   const mobileTour = document.getElementById("mobile-tour-bar");
   if (mobileTour && !mobileTour.hidden && getComputedStyle(mobileTour).display !== "none") {
     top = Math.max(top, mobileTour.getBoundingClientRect().bottom + 6);
   }
   const scrubber = document.getElementById("time-scrubber");
-  if (scrubber && !scrubber.hidden) {
+  if (scrubber && !scrubber.hidden && getComputedStyle(scrubber).display !== "none" && !scrubber.closest("#mobile-sheet")) {
     top = Math.max(top, scrubber.getBoundingClientRect().bottom + 6);
   }
   const player = document.getElementById("player");
-  if (player) bottom = Math.min(bottom, player.getBoundingClientRect().top - 6);
+  if (player && getComputedStyle(player).display !== "none" && !player.closest("#mobile-sheet")) {
+    const box = player.getBoundingClientRect();
+    if (box.height > 0) bottom = Math.min(bottom, box.top - 6);
+  }
   const mobile = document.getElementById("mobile-bar");
   if (mobile && getComputedStyle(mobile).display !== "none") {
     bottom = Math.min(bottom, mobile.getBoundingClientRect().top - 6);
   }
+  const sheet = document.getElementById("mobile-sheet");
+  if (sheet && !sheet.hidden && getComputedStyle(sheet).display !== "none") {
+    bottom = Math.min(bottom, sheet.getBoundingClientRect().top - 6);
+  }
   const radar = document.getElementById("radar-panel");
   if (radar && !radar.hidden) {
     const box = radar.getBoundingClientRect();
-    if (w < 860 || box.width > w * 0.7) bottom = Math.min(bottom, box.top - 6);
-    if (w < 860 || box.width <= w * 0.7) right = Math.min(right, box.left - 6);
+    if (w < 768 || box.width > w * 0.7) bottom = Math.min(bottom, box.top - 6);
+    if (w < 768 || box.width <= w * 0.7) right = Math.min(right, box.left - 6);
   }
   const chip = document.getElementById("radar-chip");
   if (chip && !chip.hidden) {
@@ -1447,7 +1574,7 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   const leftPanel = document.getElementById("panel-left");
   if (leftPanel && getComputedStyle(leftPanel).display !== "none") {
     const box = leftPanel.getBoundingClientRect();
-    const mobileOverlay = w < 860;
+    const mobileOverlay = w < 768;
     if (!mobileOverlay && box.width > 40 && box.height > 40) left = Math.max(left, box.right + 6);
   }
   const rightPanel = document.getElementById("panel-right");
