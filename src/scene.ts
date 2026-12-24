@@ -113,8 +113,10 @@ export class MoonScene {
   private radarLabelAt: THREE.Vector3 | null = null;
   private radarFenceMid: THREE.Vector3 | null = null;
   private radarTraverseDir: THREE.Vector3 | null = null;
+  private radarFitPoints: THREE.Vector3[] = [];
   private kaguyaLabels: Array<{ id: string; at: THREE.Vector3 }> = [];
   private kaguyaFenceMids = new Map<string, { mid: THREE.Vector3; dir: THREE.Vector3 }>();
+  private kaguyaFitPoints: THREE.Vector3[] = [];
   textureNote = "procedural fallback";
   craftFixes: CraftFix[] = [];
 
@@ -406,6 +408,7 @@ export class MoonScene {
     this.radarLabelAt = null;
     this.radarFenceMid = null;
     this.radarTraverseDir = null;
+    this.radarFitPoints = [];
     const label = this.labelNodes.get("radar-ce4");
     if (label) label.style.display = "none";
     if (!section || !visible || section.track.length < 2) {
@@ -493,6 +496,11 @@ export class MoonScene {
     this.radarFenceMid = latLonToScene(mid.lat, mid.lon, baseR + fenceHeight * 0.5);
     this.radarTraverseDir = latLonToScene(end.lat, end.lon, 1).sub(latLonToScene(start.lat, start.lon, 1)).normalize();
     this.radarLabelAt = latLonToScene(mid.lat, mid.lon, baseR + fenceHeight + 0.02);
+    this.radarFitPoints = track.flatMap((pt) => [
+      latLonToScene(pt.lat, pt.lon, baseR),
+      latLonToScene(pt.lat, pt.lon, baseR + fenceHeight),
+    ]);
+    this.radarFitPoints.push(this.radarLabelAt);
     this.ensureLabel("radar-ce4", "Chang'e-4 LPR · exaggerated fence", "radar");
   }
 
@@ -500,6 +508,7 @@ export class MoonScene {
     this.kaguyaGroup.clear();
     this.kaguyaLabels = [];
     this.kaguyaFenceMids.clear();
+    this.kaguyaFitPoints = [];
     for (const id of ["kaguya-crisium", "kaguya-serenitatis"]) {
       const label = this.labelNodes.get(id);
       if (label) label.style.display = "none";
@@ -607,6 +616,15 @@ export class MoonScene {
       mid: latLonToScene(mid.lat, mid.lon, baseR + fenceHeight * 0.5),
       dir: latLonToScene(end.lat, end.lon, 1).sub(latLonToScene(start.lat, start.lon, 1)).normalize(),
     });
+    const fitStep = Math.max(1, Math.floor(samples.length / 12));
+    for (let i = 0; i < samples.length; i += fitStep) {
+      const pt = samples[i];
+      this.kaguyaFitPoints.push(
+        latLonToScene(pt.lat, pt.lon, baseR),
+        latLonToScene(pt.lat, pt.lon, baseR + fenceHeight),
+      );
+    }
+    this.kaguyaFitPoints.push(latLonToScene(end.lat, end.lon, baseR + fenceHeight));
     const labelId = `kaguya-${track.id}`;
     this.kaguyaLabels.push({
       id: labelId,
@@ -644,19 +662,38 @@ export class MoonScene {
       latLonToScene(section.track[section.track.length - 1]?.lat ?? section.landing.lat, section.track[section.track.length - 1]?.lon ?? section.landing.lon, 1)
         .sub(latLonToScene(section.track[0]?.lat ?? section.landing.lat, section.track[0]?.lon ?? section.landing.lon, 1))
         .normalize();
-    this.frameCurtain(mid, dir, 1.35);
+    const points = this.radarFitPoints.length ? this.radarFitPoints : [mid];
+    this.frameCurtain(mid, dir, 1.35, points);
   }
 
   flyToKaguya(track: KaguyaTrack): void {
-    const stored = this.kaguyaFenceMids.get(track.id);
-    const mid = stored?.mid ?? latLonToScene(track.mid.lat, track.mid.lon, SCENE_RADIUS * 1.003 + 0.1);
-    const dir =
-      stored?.dir ??
-      latLonToScene(track.end.lat, track.end.lon, 1).sub(latLonToScene(track.start.lat, track.start.lon, 1)).normalize();
-    this.frameCurtain(mid, dir, 1.85);
+    this.flyToKaguyaOverview(track.id);
   }
 
-  private frameCurtain(mid: THREE.Vector3, traverseDir: THREE.Vector3, distance: number): void {
+  flyToKaguyaOverview(focusId?: string): void {
+    void focusId;
+    const points: THREE.Vector3[] = [];
+    let mid = new THREE.Vector3();
+    let dir = new THREE.Vector3(0, 1, 0);
+    let n = 0;
+    for (const id of this.kaguyaFenceMids.keys()) {
+      const stored = this.kaguyaFenceMids.get(id);
+      if (!stored) continue;
+      points.push(stored.mid, stored.mid.clone().normalize().multiplyScalar(SCENE_RADIUS * 1.003 + 0.2));
+      mid.add(stored.mid);
+      dir.add(stored.dir);
+      n++;
+    }
+    for (const label of this.kaguyaLabels) points.push(label.at);
+    for (const pt of this.kaguyaFitPoints) points.push(pt);
+    if (!n) return;
+    mid.multiplyScalar(1 / n);
+    if (dir.lengthSq() < 1e-8) dir.set(0, 1, 0);
+    else dir.normalize();
+    this.frameCurtain(mid, dir, 2.35, points.length ? points : [mid]);
+  }
+
+  private frameCurtain(mid: THREE.Vector3, traverseDir: THREE.Vector3, distance: number, fitPoints: THREE.Vector3[]): void {
     const site = mid.clone().normalize();
     const along = traverseDir.clone().sub(site.clone().multiplyScalar(traverseDir.dot(site)));
     if (along.lengthSq() < 1e-8) along.set(0, 1, 0);
@@ -669,17 +706,171 @@ export class MoonScene {
       .addScaledVector(side, Math.sin(oblique))
       .normalize();
     const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 860px)").matches;
-    const cameraPos = mid.clone().addScaledVector(viewDir, mobile ? distance * 1.12 : distance);
+    const dist = mobile ? distance * 1.35 : distance;
+    const cameraPos = mid.clone().addScaledVector(viewDir, dist);
     const target = mid.clone();
-    const camForward = target.clone().sub(cameraPos).normalize();
-    const worldUp = Math.abs(camForward.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-    const camRight = new THREE.Vector3().crossVectors(camForward, worldUp).normalize();
-    const camUp = new THREE.Vector3().crossVectors(camRight, camForward).normalize();
-    // Look below the curtain so it sits in the open viewport above the radar panel.
-    target.addScaledVector(camUp, mobile ? -0.38 : -0.42);
-    target.addScaledVector(camRight, mobile ? -0.22 : -0.18);
     this.controls.minDistance = 0.18;
+    this.placeCurtainInSafeViewport(cameraPos, target, fitPoints, viewDir);
     this.startFly(cameraPos, target);
+  }
+
+  radarScreenState(): {
+    safe: { left: number; top: number; right: number; bottom: number };
+    points: Array<{ x: number; y: number }>;
+    labels: Array<{ id: string; left: number; top: number; right: number; bottom: number; visible: boolean }>;
+  } {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    const points = this.activeRadarFitPoints().map((pt) => {
+      const p = pt.clone().project(this.camera);
+      return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h };
+    });
+    const labels = ["radar-ce4", "kaguya-crisium", "kaguya-serenitatis"].map((id) => {
+      const el = this.labelNodes.get(id);
+      const visible = Boolean(el && el.style.display !== "none");
+      const box = el?.getBoundingClientRect();
+      return {
+        id,
+        left: box?.left ?? 0,
+        top: box?.top ?? 0,
+        right: box?.right ?? 0,
+        bottom: box?.bottom ?? 0,
+        visible,
+      };
+    });
+    return { safe: labelSafeRect(w, h), points, labels };
+  }
+
+  private activeRadarFitPoints(): THREE.Vector3[] {
+    if (this.kaguyaGroup.visible && this.kaguyaFitPoints.length) {
+      return [...this.kaguyaFitPoints, ...this.kaguyaLabels.map((item) => item.at)];
+    }
+    if (this.radarGroup.visible && this.radarFitPoints.length) return this.radarFitPoints;
+    return [];
+  }
+
+  private placeCurtainInSafeViewport(
+    cameraPos: THREE.Vector3,
+    target: THREE.Vector3,
+    points: THREE.Vector3[],
+    viewDir: THREE.Vector3,
+  ): void {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    const safe = labelSafeRect(w, h);
+    const probe = this.camera.clone();
+    const project = (pt: THREE.Vector3) => {
+      probe.position.copy(cameraPos);
+      probe.lookAt(target);
+      probe.updateMatrixWorld(true);
+      probe.updateProjectionMatrix();
+      const p = pt.clone().project(probe);
+      return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h };
+    };
+    const margin = 14;
+    const curtainBounds = () => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const pt of points) {
+        const s = project(pt);
+        if (![s.x, s.y].every(Number.isFinite)) return null;
+        minX = Math.min(minX, s.x);
+        maxX = Math.max(maxX, s.x);
+        minY = Math.min(minY, s.y);
+        maxY = Math.max(maxY, s.y);
+      }
+      return { minX, maxX, minY, maxY };
+    };
+    for (let i = 0; i < 8; i++) {
+      const box = curtainBounds();
+      if (!box) return;
+      const safeW = Math.max(80, safe.right - safe.left);
+      const safeH = Math.max(80, safe.bottom - safe.top);
+      if (box.maxX - box.minX > safeW - margin * 2 || box.maxY - box.minY > safeH - margin * 2) {
+        const next = Math.min(6.5, Math.max(0.25, cameraPos.distanceTo(target) * 1.12));
+        const offset = cameraPos.clone().sub(target);
+        if (offset.lengthSq() < 1e-8) offset.copy(viewDir);
+        else offset.normalize();
+        cameraPos.copy(target).addScaledVector(offset, next);
+        continue;
+      }
+      break;
+    }
+    const applyShift = (dx: number, dy: number, signX: number, signY: number) => {
+      const forward = target.clone().sub(cameraPos).normalize();
+      const worldUp = Math.abs(forward.y) < 0.92 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+      const right = new THREE.Vector3().crossVectors(forward, worldUp).normalize();
+      const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+      const dist = cameraPos.distanceTo(target);
+      const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * dist) / Math.max(h, 1);
+      const shift = right.multiplyScalar(signX * dx * worldPerPx).add(up.multiplyScalar(signY * dy * worldPerPx));
+      if (![shift.x, shift.y, shift.z].every(Number.isFinite)) return false;
+      cameraPos.add(shift);
+      target.add(shift);
+      return true;
+    };
+    let signX = -1;
+    let signY = -1;
+    for (let i = 0; i < 8; i++) {
+      const box = curtainBounds();
+      if (!box) return;
+      const cx = (box.minX + box.maxX) / 2;
+      const cy = (box.minY + box.maxY) / 2;
+      const desiredX = (Math.max(12, safe.left) + Math.min(w - 12, safe.right)) / 2;
+      const desiredY = (safe.top + safe.bottom) / 2;
+      const dx = desiredX - cx;
+      const dy = desiredY - cy;
+      const inside =
+        box.minX >= safe.left + 4 &&
+        box.maxX <= safe.right - 4 &&
+        box.minY >= safe.top + 4 &&
+        box.maxY <= safe.bottom - 4;
+      if (inside && Math.abs(dx) < 8 && Math.abs(dy) < 8) break;
+      const before = Math.hypot(dx, dy);
+      const camBefore = cameraPos.clone();
+      const tgtBefore = target.clone();
+      if (!applyShift(dx, dy, signX, signY)) return;
+      const afterBox = curtainBounds();
+      if (!afterBox) return;
+      const after = Math.hypot(desiredX - (afterBox.minX + afterBox.maxX) / 2, desiredY - (afterBox.minY + afterBox.maxY) / 2);
+      if (after > before + 1) {
+        cameraPos.copy(camBefore);
+        target.copy(tgtBefore);
+        signX *= -1;
+        signY *= -1;
+        if (!applyShift(dx, dy, signX, signY)) return;
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const box = curtainBounds();
+      if (!box) return;
+      let dx = 0;
+      let dy = 0;
+      const leftEdge = Math.max(12, safe.left + 8);
+      const rightEdge = Math.min(w - 12, safe.right - 8);
+      if (box.minX < leftEdge) dx = leftEdge - box.minX;
+      else if (box.maxX > rightEdge) dx = rightEdge - box.maxX;
+      if (box.minY < safe.top + 8) dy = safe.top + 8 - box.minY;
+      else if (box.maxY > safe.bottom - 8) dy = safe.bottom - 8 - box.maxY;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) break;
+      const camBefore = cameraPos.clone();
+      const tgtBefore = target.clone();
+      const beforeClip = Math.max(0, leftEdge - box.minX) + Math.max(0, box.maxX - rightEdge);
+      if (!applyShift(dx, dy, signX, signY)) return;
+      const afterBox = curtainBounds();
+      if (!afterBox) return;
+      const afterClip = Math.max(0, leftEdge - afterBox.minX) + Math.max(0, afterBox.maxX - rightEdge);
+      if (afterClip > beforeClip + 0.5) {
+        cameraPos.copy(camBefore);
+        target.copy(tgtBefore);
+        signX *= -1;
+        if (!applyShift(dx, dy, signX, signY)) return;
+      }
+    }
   }
 
   private startFly(to: THREE.Vector3, target: THREE.Vector3): void {
@@ -1041,7 +1232,16 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
     bottom = Math.min(bottom, mobile.getBoundingClientRect().top - 6);
   }
   const radar = document.getElementById("radar-panel");
-  if (radar && !radar.hidden) bottom = Math.min(bottom, radar.getBoundingClientRect().top - 6);
+  if (radar && !radar.hidden) {
+    const box = radar.getBoundingClientRect();
+    if (box.width > w * 0.7) bottom = Math.min(bottom, box.top - 6);
+    else right = Math.min(right, box.left - 6);
+  }
+  const chip = document.getElementById("radar-chip");
+  if (chip && !chip.hidden) {
+    const box = chip.getBoundingClientRect();
+    right = Math.min(right, box.left - 6);
+  }
   const leftPanel = document.getElementById("panel-left");
   if (leftPanel && getComputedStyle(leftPanel).display !== "none") {
     const box = leftPanel.getBoundingClientRect();

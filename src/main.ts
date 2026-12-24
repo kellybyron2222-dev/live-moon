@@ -73,6 +73,7 @@ let radarOn = false;
 let kaguyaOn = false;
 let radarPanelMode: "ce4" | "kaguya" = "ce4";
 let radarPanelOpen = false;
+let radarPanelCollapsed = false;
 let tourIndex = 0;
 let tourActive = false;
 let dsnTimer = 0;
@@ -94,8 +95,9 @@ function currentShareUrl(): string {
   const cut = Number(($("cutaway") as HTMLInputElement).value);
   if (cut > 0) url.searchParams.set("cutaway", cut.toFixed(2));
   if (!live) url.searchParams.set("t", currentTime.toISOString());
-  if (radarOn) url.searchParams.set("radar", "1");
-  if (kaguyaOn) url.searchParams.set("kaguya", "1");
+  if (radarPanelMode === "kaguya" && kaguyaOn) url.searchParams.set("kaguya", "1");
+  else if (radarOn) url.searchParams.set("radar", "1");
+  else if (kaguyaOn) url.searchParams.set("kaguya", "1");
   if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
   return url.toString();
 }
@@ -404,11 +406,18 @@ function applyLayerLegend(layer: LayerId): void {
 
 function renderRadarPanel(): void {
   const panel = $("radar-panel");
+  const chip = $("radar-chip");
   const showCe4 = radarPanelMode === "ce4" && radarOn && radar;
   const showKaguya = radarPanelMode === "kaguya" && kaguyaOn && kaguya;
-  const open = radarPanelOpen && Boolean(showCe4 || showKaguya);
+  const available = Boolean(showCe4 || showKaguya);
+  const open = radarPanelOpen && available && !radarPanelCollapsed;
   panel.hidden = !open;
+  chip.hidden = !(radarPanelOpen && available && radarPanelCollapsed);
+  chip.textContent = radarPanelMode === "kaguya" ? "Kaguya radargram" : "Chang'e-4 radargram";
   panel.classList.toggle("kaguya", radarPanelMode === "kaguya");
+  panel.classList.toggle("collapsed", radarPanelCollapsed);
+  document.body.classList.toggle("radar-docked", open);
+  document.body.classList.toggle("radar-chip-visible", !chip.hidden);
   for (const btn of $("radar-switch").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.radarMode === radarPanelMode);
   }
@@ -444,8 +453,10 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
   if (on) {
     radarPanelMode = "ce4";
     radarPanelOpen = true;
+    radarPanelCollapsed = false;
   } else if (!kaguyaOn) {
     radarPanelOpen = false;
+    radarPanelCollapsed = false;
   } else {
     radarPanelMode = "kaguya";
   }
@@ -454,6 +465,7 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
     setFollowEarth(false);
     scene.flyToRadar(radar);
   }
+  history.replaceState(null, "", currentShareUrl());
 }
 
 async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void> {
@@ -464,24 +476,66 @@ async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void>
   if (on) {
     radarPanelMode = "kaguya";
     radarPanelOpen = true;
+    radarPanelCollapsed = false;
   } else if (!radarOn) {
     radarPanelOpen = false;
+    radarPanelCollapsed = false;
   } else {
     radarPanelMode = "ce4";
   }
   renderRadarPanel();
   if (on && flyTrackId && kaguya) {
-    const track = kaguya.tracks.find((t) => t.id === flyTrackId) ?? kaguya.tracks[0];
-    if (track) {
-      setFollowEarth(false);
-      scene.flyToKaguya(track);
-    }
+    setFollowEarth(false);
+    if (flyTrackId === "crisium" || flyTrackId === "serenitatis") scene.flyToKaguyaOverview(flyTrackId);
+    else scene.flyToKaguyaOverview();
   }
+  history.replaceState(null, "", currentShareUrl());
 }
 
 function closeRadarPanel(): void {
   radarPanelOpen = false;
+  radarPanelCollapsed = false;
   renderRadarPanel();
+}
+
+function collapseRadarPanel(collapsed: boolean): void {
+  radarPanelCollapsed = collapsed;
+  renderRadarPanel();
+  refitRadarCamera();
+}
+
+function refitRadarCamera(): void {
+  if (radarPanelMode === "kaguya" && kaguyaOn && kaguya) {
+    setFollowEarth(false);
+    scene.flyToKaguyaOverview();
+    return;
+  }
+  if (radarOn && radar) {
+    setFollowEarth(false);
+    scene.flyToRadar(radar);
+  }
+}
+
+async function switchRadarTab(mode: "ce4" | "kaguya"): Promise<void> {
+  radarPanelOpen = true;
+  radarPanelCollapsed = false;
+  if (mode === "ce4") {
+    if (kaguyaOn) {
+      kaguyaOn = false;
+      ($("toggle-kaguya") as HTMLInputElement).checked = false;
+      await scene.setKaguyaRadar(kaguya, false);
+      $("kaguya-scale-note").hidden = true;
+    }
+    await setRadarVisible(true, true);
+    return;
+  }
+  if (radarOn) {
+    radarOn = false;
+    ($("toggle-radar") as HTMLInputElement).checked = false;
+    await scene.setRadar(radar, false);
+    $("radar-scale-note").hidden = true;
+  }
+  await setKaguyaVisible(true, "1");
 }
 
 function renderTour(): void {
@@ -707,13 +761,11 @@ function bindUi(): void {
     const btn = (ev.target as HTMLElement).closest("button");
     const mode = btn?.dataset.radarMode;
     if (mode !== "ce4" && mode !== "kaguya") return;
-    radarPanelMode = mode;
-    radarPanelOpen = true;
-    if (mode === "ce4" && !radarOn) void setRadarVisible(true, false);
-    else if (mode === "kaguya" && !kaguyaOn) void setKaguyaVisible(true);
-    else renderRadarPanel();
+    void switchRadarTab(mode);
   });
   $("btn-radar-close").addEventListener("click", () => closeRadarPanel());
+  $("btn-radar-collapse").addEventListener("click", () => collapseRadarPanel(true));
+  $("radar-chip").addEventListener("click", () => collapseRadarPanel(false));
   $("btn-mobile-catalog").addEventListener("click", () => {
     const open = !$("panel-right").classList.contains("open");
     setCatalogOpen(open);
@@ -830,7 +882,7 @@ async function applyQuery(): Promise<void> {
   if (q.get("radar") === "1") await setRadarVisible(true, true);
   const kaguyaQ = q.get("kaguya");
   if (kaguyaQ === "1" || kaguyaQ === "crisium" || kaguyaQ === "serenitatis") {
-    await setKaguyaVisible(true, kaguyaQ === "1" ? "crisium" : kaguyaQ);
+    await setKaguyaVisible(true, kaguyaQ);
   }
   const tourId = q.get("tour");
   if (tourId) {
@@ -912,6 +964,9 @@ async function boot(): Promise<void> {
     controlsTarget: () => scene.controls.target.toArray(),
     radarOn: () => radarOn,
     kaguyaOn: () => kaguyaOn,
+    radarMode: () => radarPanelMode,
+    radarCollapsed: () => radarPanelCollapsed,
+    radarScreen: () => scene.radarScreenState(),
     tour: () => (tourActive ? tour[tourIndex]?.id ?? null : null),
   };
 }

@@ -329,7 +329,7 @@ def build():
         "retrieved_utc": utc_mtime(os.path.join(ROOT, "raw/lmm3/ldem_4_uint.tif")) if os.path.exists(os.path.join(ROOT, "raw/lmm3/ldem_4_uint.tif")) else None,
         "retrieved_note": "Approximated by raw file modification time.",
         "raw_files": [raw_entry("raw/lmm3/ldem_4_uint.tif")],
-        "shipped_files": shipped(["textures/ldem_4_rg8.webp", "textures/ldem_4_u16.png", "textures/ldem_4_8bit_preview.webp", "textures/meta.json"]),
+        "shipped_files": shipped(["textures/ldem_4_rg8.webp", "textures/ldem_4_8bit_preview.webp", "textures/meta.json"]),
         "pipeline_scripts": scripts(["pipeline/10_fetch_sources.py", "pipeline/11_terrain_textures.py", "pipeline/lmm3_common.py", "pipeline/14_verify_assets.py"]),
         "coordinate_convention": "Same equirectangular 0-degree-centered layout as lroc_color. elevation_m = uint16 * 0.5 - 10000 (metres relative to the 1737.4 km reference sphere).",
         "processing_steps": [
@@ -435,7 +435,7 @@ def build():
         "status": "historic",
         "agency_and_citation": radar.get("attribution", "CNSA / CLEP; dataset compiled by Huaqing Cao (Zenodo, CC-BY-4.0)"),
         "source_urls": ["https://zenodo.org/records/14590856",
-                        "https://github.com/Giacomo-Roncoroni/LPR_CE4 (02_create_segy/CE4_coordinates, Yutu-2 path)"],
+                        "https://github.com/Giacomo-Roncoroni/LPR_CE4"],
         "retrieved_utc": utc_mtime(os.path.join(ROOT, rraw)) if os.path.exists(os.path.join(ROOT, rraw)) else None,
         "retrieved_note": "Approximated by raw file modification time. raw/CE4_LF_62.mat (772 B) is a failed earlier download (Zenodo 403 page), not data.",
         "raw_files": [raw_entry(p) for p in [rraw, "raw/lmm3/CE4_coordinates", "raw/CE4_LF_62.mat"]],

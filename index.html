@@ -150,15 +150,21 @@
       <section class="radar-panel" id="radar-panel" hidden>
         <div class="radar-head">
           <div class="player-kicker" id="radar-kicker">Historic · Chang'e-4 LPR</div>
-          <button type="button" id="btn-radar-close" aria-label="Close radar panel">×</button>
+          <div class="radar-head-actions">
+            <button type="button" id="btn-radar-collapse" aria-label="Collapse radar panel">–</button>
+            <button type="button" id="btn-radar-close" aria-label="Close radar panel">×</button>
+          </div>
         </div>
-        <div class="radar-switch" id="radar-switch">
-          <button type="button" data-radar-mode="ce4" class="active">Chang'e-4 / Yutu-2 (Farside GPR)</button>
-          <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
+        <div class="radar-body" id="radar-body">
+          <div class="radar-switch" id="radar-switch">
+            <button type="button" data-radar-mode="ce4" class="active">Chang'e-4 / Yutu-2 (Farside GPR)</button>
+            <button type="button" data-radar-mode="kaguya">Kaguya LRS (Mare Crisium &amp; Mare Serenitatis 5 MHz SAR)</button>
+          </div>
+          <img id="radar-image" alt="Chang'e-4 radargram" />
+          <p class="hint" id="radar-caption"></p>
         </div>
-        <img id="radar-image" alt="Chang'e-4 radargram" />
-        <p class="hint" id="radar-caption"></p>
       </section>
+      <button type="button" class="radar-chip" id="radar-chip" hidden>Radargram</button>
 
       <section class="player" id="player">
         <div class="player-head">

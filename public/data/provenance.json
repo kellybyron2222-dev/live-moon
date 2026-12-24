@@ -987,11 +987,6 @@
      "sha256": "f8d24dda617a2e1209bb82e3053a5271ca5812c0017f77324812acf0ef9dad49"
     },
     {
-     "path": "public/data/textures/ldem_4_u16.png",
-     "bytes": 3122203,
-     "sha256": "4bf1961a7691080ed4537b2c0a6b27ee9b552f7d52f3c3914930b6290c92e33f"
-    },
-    {
      "path": "public/data/textures/ldem_4_8bit_preview.webp",
      "bytes": 132492,
      "sha256": "250dc33e84bb2742c0ce7be9abb7578e27ffef3628065c2a163909560519bb74"
@@ -1189,7 +1184,7 @@
    "agency_and_citation": "LPR data: CNSA / CLEP; dataset compiled by Huaqing Cao (Zenodo, CC-BY-4.0). Rover path: Roncoroni et al. 2024 (Scientific Data). Landing-site coordinates: LROC.",
    "source_urls": [
     "https://zenodo.org/records/14590856",
-    "https://github.com/Giacomo-Roncoroni/LPR_CE4 (02_create_segy/CE4_coordinates, Yutu-2 path)"
+    "https://github.com/Giacomo-Roncoroni/LPR_CE4"
    ],
    "retrieved_utc": "2026-12-23T22:39:06Z",
    "retrieved_note": "Approximated by raw file modification time. raw/CE4_LF_62.mat (772 B) is a failed earlier download (Zenodo 403 page), not data.",
@@ -1750,8 +1745,8 @@
    },
    {
     "path": "public/data/tour.json",
-    "bytes": 4953,
-    "sha256": "b0354de0ebada597191e37fd72a21d934219cc104553292c51bc015fd938ebff"
+    "bytes": 5065,
+    "sha256": "86a219733fe0725d22cbe9d5b0ae6dffe631d74b19295d34a19c21d487b7211a"
    }
   ]
  },
