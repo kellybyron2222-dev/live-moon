@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { summarizeDsnXml } from "./dsn";
 import { canvasToPngBlob, downloadBlob, downloadText } from "./export/download";
+import { seismicCsvFilename, serializeSeismicCsv } from "./export/seismicCsv";
 import {
   serializeTransectCsv,
   transectCsvFilename,
@@ -126,6 +127,9 @@ let tourActive = false;
 let dsnTimer = 0;
 let dockMode: DockMode = "waveform";
 let raysOn = true;
+let presentationOn = false;
+let railCollapsed = false;
+let transectSliceOn = true;
 let transectId: TransectPresetId | "custom" | null = null;
 let transectStart: LatLon | null = null;
 let transectEnd: LatLon | null = null;
@@ -161,7 +165,9 @@ function currentShareUrl(): string {
   else if (radarOn) url.searchParams.set("radar", "1");
   else if (kaguyaOn) url.searchParams.set("kaguya", "1");
   if (tourActive && tour[tourIndex]) url.searchParams.set("tour", tour[tourIndex].id);
-  if (dockMode === "spectrogram" || dockMode === "moveout") url.searchParams.set("view", dockMode);
+  if (dockMode === "spectrogram" || dockMode === "moveout" || dockMode === "traveltime") {
+    url.searchParams.set("view", dockMode);
+  }
   if (transectId) url.searchParams.set("transect", transectId);
   if (transectId === "custom" && transectStart && transectEnd) {
     url.searchParams.set("a", `${transectStart.lat.toFixed(3)},${transectStart.lon.toFixed(3)}`);
@@ -213,6 +219,7 @@ function openMobileTab(tab: MobileTab): void {
     $("transect-panel").hidden = false;
   }
   mobileShell.open(tab, mobileTabNodes(tab));
+  mobileShell.body.scrollTop = 0;
   seismogram.resize();
   transectPanel.resize();
 }
@@ -276,6 +283,7 @@ function setDockMode(mode: DockMode): void {
   seismogram.setMode(mode);
   const canvas = $("seismogram");
   canvas.classList.toggle("tall", mode !== "waveform");
+  document.body.classList.toggle("dock-tall", mode !== "waveform");
   for (const btn of $("dock-modes").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.dock === mode);
   }
@@ -361,6 +369,9 @@ async function applyTransect(
   setTransectChrome(true);
   if (isMobileLayout()) openMobileTab("gravity");
   scene.setTransect(samples, start, end);
+  scene.setTransectCurtainVisible(transectSliceOn);
+  $("btn-transect-slice").classList.toggle("active", transectSliceOn);
+  $("btn-transect-slice").setAttribute("aria-pressed", transectSliceOn ? "true" : "false");
   for (const btn of $("transect-presets").querySelectorAll("button")) {
     btn.classList.toggle("active", (btn as HTMLButtonElement).dataset.transect === id);
   }
@@ -582,10 +593,10 @@ function clearSelectedEvent(): void {
 }
 
 async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
-  if (isMobileLayout() && !tourActive) openMobileTab("seismic");
   selected = event;
-  renderCatalog();
   setText("player-title", event.name);
+  if (isMobileLayout() && !tourActive) openMobileTab("seismic");
+  renderCatalog();
   setText("player-kicker", `Historic · ${event.type.replaceAll("_", " ")}`);
   const depth = event.depthKm == null ? "depth unpublished" : `Depth ${event.depthKm} km.`;
   $("inspect").textContent = `${event.notes} ${depth}`.trim();
@@ -618,6 +629,9 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
         : "Historic trace failed to load",
     );
     setText("audio-label", traces.length ? "Historic recording ready" : "Audio idle");
+  }
+  if (isMobileLayout() && mobileShell?.activeTab() === "seismic") {
+    openMobileTab("seismic");
   }
   history.replaceState(null, "", currentShareUrl());
 }
@@ -1171,7 +1185,13 @@ async function exportSeismicPng(): Promise<void> {
     ? [...new Set(traces.map((trace) => `${trace.station} ${trace.channel}`))].join(", ")
     : "none loaded";
   const modeLabel =
-    dockMode === "spectrogram" ? "STFT Spectrogram" : dockMode === "moveout" ? "Multi-Station Moveout" : "Waveform";
+    dockMode === "spectrogram"
+      ? "STFT Spectrogram"
+      : dockMode === "moveout"
+        ? "Multi-Station Moveout"
+        : dockMode === "traveltime"
+          ? "Travel-Time (T–Δ)"
+          : "Waveform";
   const origin = selected?.time ? selected.time.replace(".000", "") : "origin unpublished";
   const canvas = seismogram.renderExportCanvas({
     title: selected?.name ?? "No event selected",
@@ -1187,10 +1207,51 @@ async function exportSeismicPng(): Promise<void> {
   downloadBlob(`live-moon-seismic-${slug}-${dockMode}.png`, await canvasToPngBlob(canvas));
 }
 
+function exportSeismicCsv(): void {
+  const trace = traces[0];
+  if (!selected || !trace) {
+    showShareToast("Select a recorded event to export CSV");
+    return;
+  }
+  const csv = serializeSeismicCsv(trace, {
+    eventId: selected.id,
+    eventName: selected.name,
+    station: trace.station,
+    channel: trace.channel,
+    originUtc: selected.time || trace.eventUtc,
+    startUtc: trace.startUtc,
+    sampleRateHz: trace.sampleRateHz,
+    source: trace.source,
+  });
+  downloadText(seismicCsvFilename(selected.id, trace.station), csv);
+}
+
+function setPresentation(on: boolean): void {
+  if (on) {
+    closeOpenOverlays();
+    mobileShell?.close();
+  }
+  presentationOn = on;
+  document.body.classList.toggle("presentation", on);
+  $("btn-presentation-exit").hidden = !on;
+  $("btn-presentation")?.classList.toggle("active", on);
+}
+
+function setRailCollapsed(collapsed: boolean): void {
+  railCollapsed = collapsed;
+  document.body.classList.toggle("rail-collapsed", collapsed);
+  $("btn-rail-collapse").setAttribute("aria-expanded", collapsed ? "false" : "true");
+  $("btn-rail-collapse").title = collapsed ? "Expand left rail" : "Collapse left rail";
+}
+
 function onGlobalKeydown(ev: KeyboardEvent): void {
   if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (isTypingTarget(ev.target)) return;
   if (ev.key === "Escape") {
+    if (presentationOn) {
+      setPresentation(false);
+      return;
+    }
     closeOpenOverlays();
     return;
   }
@@ -1229,6 +1290,11 @@ function onGlobalKeydown(ev: KeyboardEvent): void {
   if (key === "r") {
     ev.preventDefault();
     snapLiveNow();
+    return;
+  }
+  if (key === "h") {
+    ev.preventDefault();
+    setPresentation(!presentationOn);
   }
 }
 
@@ -1304,7 +1370,7 @@ function bindUi(): void {
   $("dock-modes").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     const mode = btn?.dataset.dock as DockMode | undefined;
-    if (mode !== "waveform" && mode !== "spectrogram" && mode !== "moveout") return;
+    if (mode !== "waveform" && mode !== "spectrogram" && mode !== "moveout" && mode !== "traveltime") return;
     setDockMode(mode);
     history.replaceState(null, "", currentShareUrl());
   });
@@ -1385,6 +1451,23 @@ function bindUi(): void {
   $("btn-play").addEventListener("click", () => void playSelected());
   $("btn-stop").addEventListener("click", stopReplay);
   $("btn-export-seismic-png").addEventListener("click", () => void exportSeismicPng());
+  $("btn-export-seismic-csv").addEventListener("click", () => exportSeismicCsv());
+  $("toggle-predicted-arrivals").addEventListener("change", (ev) => {
+    seismogram.setPredictedArrivalsVisible((ev.target as HTMLInputElement).checked);
+  });
+  $("btn-presentation").addEventListener("click", () => setPresentation(!presentationOn));
+  $("btn-presentation-exit").addEventListener("click", () => setPresentation(false));
+  $("btn-more-presentation").addEventListener("click", () => {
+    setMoreMenuOpen(false);
+    setPresentation(true);
+  });
+  $("btn-rail-collapse").addEventListener("click", () => setRailCollapsed(!railCollapsed));
+  $("btn-transect-slice").addEventListener("click", () => {
+    transectSliceOn = !transectSliceOn;
+    scene.setTransectCurtainVisible(transectSliceOn);
+    $("btn-transect-slice").classList.toggle("active", transectSliceOn);
+    $("btn-transect-slice").setAttribute("aria-pressed", transectSliceOn ? "true" : "false");
+  });
   $("btn-export-transect-csv").addEventListener("click", () => void exportTransectCsv());
   $("btn-export-transect-png").addEventListener("click", () => void exportTransectPng());
   $("btn-shortcuts").addEventListener("click", () => setShortcutsOpen(!shortcutsOpen));
@@ -1562,7 +1645,7 @@ async function applyQuery(): Promise<void> {
     if (event) await selectEvent(event, true);
   }
   const dock = (q.get("view") ?? q.get("dock")) as DockMode | null;
-  if (dock === "spectrogram" || dock === "moveout" || dock === "waveform") setDockMode(dock);
+  if (dock === "spectrogram" || dock === "moveout" || dock === "waveform" || dock === "traveltime") setDockMode(dock);
   if (q.get("play") === "1") void playSelected();
   if (q.get("radar") === "1") await setRadarVisible(true, true);
   const kaguyaQ = q.get("kaguya");
@@ -1710,6 +1793,9 @@ async function boot(): Promise<void> {
     replaying: () => replaying,
     replayPaused: () => replayPaused,
     layer: () => document.querySelector<HTMLButtonElement>("#layer-switch button.active")?.dataset.layer ?? "optical",
+    presentation: () => presentationOn,
+    railCollapsed: () => railCollapsed,
+    curtain: () => scene.transectCurtainVisible(),
   };
 }
 

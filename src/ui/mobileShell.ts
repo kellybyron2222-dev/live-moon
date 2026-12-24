@@ -64,6 +64,7 @@ export class MobileShell {
     document.body.classList.add("mobile-sheet-open");
     document.body.dataset.mobileTab = tab;
     for (const node of nodes) this.park(node);
+    this.body.scrollTop = 0;
     this.syncTabButtons();
     this.onChange(tab);
   }
@@ -153,7 +154,10 @@ export function mobileTabNodes(tab: MobileTab): HTMLElement[] {
     return body ? [body] : [];
   }
   if (tab === "seismic") {
-    return [byId("seismic-core"), byId("player")].filter((el): el is HTMLElement => Boolean(el));
+    const player = byId("player");
+    const core = byId("seismic-core");
+    const eventActive = Boolean(player?.querySelector("#player-title")?.textContent && player.querySelector("#player-title")?.textContent !== "No event selected");
+    return (eventActive ? [player, core] : [core, player]).filter((el): el is HTMLElement => Boolean(el));
   }
   if (tab === "gravity") {
     return [byId("gravity-block"), byId("gravity-transect"), byId("transect-panel")].filter(

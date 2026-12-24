@@ -39,6 +39,7 @@
           <button type="button" id="btn-libration">Astronomy</button>
           <button type="button" id="btn-share" aria-label="Share link"><span class="share-desktop">Share Link</span><span class="share-mobile" aria-hidden="true">↗</span></button>
           <button type="button" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+          <button type="button" id="btn-presentation" aria-label="Presentation mode" title="Presentation mode (H)">Present</button>
           <button type="button" id="btn-more" aria-label="More" aria-expanded="false" aria-controls="more-menu">⋯</button>
         </div>
       </header>
@@ -47,7 +48,9 @@
         <button type="button" id="btn-more-shortcuts">Shortcuts</button>
         <button type="button" id="btn-more-reset">Reset View</button>
         <button type="button" id="btn-more-credits">Credits</button>
+        <button type="button" id="btn-more-presentation">Presentation</button>
       </div>
+      <button type="button" class="presentation-exit" id="btn-presentation-exit" hidden>Exit (H)</button>
 
       <section class="time-scrubber" id="time-scrubber" hidden>
         <div class="scrub-head">
@@ -128,9 +131,13 @@
       </aside>
 
       <aside class="panel left" id="panel-left">
-        <button type="button" class="panel-toggle" data-panel="panel-left">Layers</button>
+        <div class="rail-head">
+          <button type="button" class="panel-toggle" data-panel="panel-left">Layers</button>
+          <button type="button" id="btn-rail-collapse" aria-expanded="true" aria-controls="panel-left" title="Collapse left rail">⟨</button>
+        </div>
         <div class="panel-body">
-          <h2>Guided tour</h2>
+          <div class="desktop-only-rail" id="desktop-tour-time">
+          <h2>Tour</h2>
           <div class="tour" id="tour">
             <div class="player-kicker" id="tour-kicker">Tour</div>
             <strong id="tour-title">The Moon Tonight</strong>
@@ -153,6 +160,7 @@
             <input type="datetime-local" id="time-scrub" />
           </label>
           <p class="readout" id="clock-readout">—</p>
+          </div>
 
           <div id="gravity-block">
           <h2>Surface layer</h2>
@@ -193,10 +201,11 @@
           <p class="hint" id="transect-draw-hint">Historic LOLA + GRAIL profiles. Draw Transect, then click two points on the Moon.</p>
           </div>
 
-          <h2>Overlays</h2>
+          <h2>Layers</h2>
           <label class="check"><input type="checkbox" id="toggle-rays" checked /> Seismic Ray Paths</label>
           <p class="hint" id="ray-note">Predicted P (cyan) and S (amber) rays from the Weber/Garcia reference model, not raw picks. Shown when an event is selected.</p>
           <label class="check"><input type="checkbox" id="toggle-craft" checked /> Spacecraft tracks</label>
+          <h2>Missions</h2>
           <label class="check"><input type="checkbox" id="toggle-missions" /> Landing Sites &amp; Missions</label>
           <label class="check"><input type="checkbox" id="toggle-follow-earth" checked /> Follow Earth</label>
           <div id="radar-block">
@@ -284,6 +293,7 @@
           <div class="export-row">
             <button type="button" id="btn-export-transect-csv">Export CSV</button>
             <button type="button" id="btn-export-transect-png">Export PNG</button>
+            <button type="button" id="btn-transect-slice" class="active" aria-pressed="true">3D Slice</button>
           </div>
           <canvas id="transect-chart"></canvas>
           <p class="hint" id="transect-hover">Hover the profile to read distance, lat/lon, elevation, Bouguer, and Moho depth.</p>
@@ -307,6 +317,9 @@
           <button type="button" data-dock="waveform" class="active">Waveform</button>
           <button type="button" data-dock="spectrogram">Spectrogram</button>
           <button type="button" data-dock="moveout">Multi-Station Moveout</button>
+          <button type="button" data-dock="traveltime">Travel-Time (T–Δ)</button>
+          <label class="check dock-check"><input type="checkbox" id="toggle-predicted-arrivals" checked /> P/S markers</label>
+          <button type="button" id="btn-export-seismic-csv">Export CSV</button>
           <button type="button" id="btn-export-seismic-png">Export PNG</button>
         </div>
         <canvas id="seismogram"></canvas>

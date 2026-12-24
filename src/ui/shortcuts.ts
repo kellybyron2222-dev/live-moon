@@ -10,6 +10,7 @@ export const KEYBOARD_SHORTCUTS: ShortcutRow[] = [
   { keys: "L", action: "Toggle live astronomy / libration telemetry" },
   { keys: "G", action: "Cycle surface overlay: albedo → GRAIL Bouguer → crustal thickness" },
   { keys: "R", action: "Snap the time scrubber back to Live Now" },
+  { keys: "H", action: "Toggle presentation mode (hide HUD chrome)" },
   { keys: "?", action: "Toggle this keyboard shortcuts help" },
   { keys: "Esc", action: "Close any open modal or drawer" },
 ];

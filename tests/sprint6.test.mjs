@@ -61,6 +61,6 @@ test("transect export filenames use the preset id or custom", () => {
 
 test("keyboard shortcut catalog lists the Sprint 6 bindings", () => {
   const keys = KEYBOARD_SHORTCUTS.map((row) => row.keys);
-  assert.deepEqual(keys, ["Space", "T", "C", "L", "G", "R", "?", "Esc"]);
+  assert.deepEqual(keys, ["Space", "T", "C", "L", "G", "R", "H", "?", "Esc"]);
   assert.equal(isTypingTarget(null), false);
 });

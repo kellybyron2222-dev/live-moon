@@ -17,6 +17,8 @@ import {
   predictArrivals,
   type RayPath,
 } from "./geophysics/interior";
+import { bouguerCurtainRgb, curtainPoint, curtainRadii } from "./geophysics/curtain";
+import type { TransectSample } from "./geophysics/transect";
 import type {
   CraftEphem,
   DeepNest,
@@ -102,6 +104,9 @@ export class MoonScene {
   private kaguyaGroup = new THREE.Group();
   private transectGroup = new THREE.Group();
   private transectHover: THREE.Mesh | null = null;
+  private transectHoverColumn: THREE.Line | null = null;
+  private transectCurtainOn = true;
+  private transectSamples: TransectSample[] = [];
   private transectLabelAt: { a: THREE.Vector3; b: THREE.Vector3 } | null = null;
   private missionsGroup = new THREE.Group();
   private catalogMissions: LunarMission[] = [];
@@ -704,12 +709,13 @@ export class MoonScene {
   }
 
   setTransect(
-    samples: Array<{ lat: number; lon: number }>,
+    samples: TransectSample[],
     start: { lat: number; lon: number },
     end: { lat: number; lon: number },
   ): void {
     this.clearTransect();
     if (samples.length < 2) return;
+    this.transectSamples = samples;
     const pts = samples.map((sample) => latLonToScene(sample.lat, sample.lon, SCENE_RADIUS * 1.02));
     const curve = new THREE.CatmullRomCurve3(pts);
     const glow = new THREE.Mesh(
@@ -749,17 +755,119 @@ export class MoonScene {
     this.transectLabelAt = { a, b };
     this.ensureLabel("transect-a", "A", "transect");
     this.ensureLabel("transect-b", "B", "transect");
+    this.buildTransectCurtain(samples);
     this.transectGroup.visible = true;
+  }
+
+  setTransectCurtainVisible(on: boolean): void {
+    this.transectCurtainOn = on;
+    const curtain = this.transectGroup.getObjectByName("transect-curtain");
+    if (curtain) curtain.visible = on;
+    if (this.transectHoverColumn) this.transectHoverColumn.visible = on && this.transectHoverColumn.visible;
+  }
+
+  transectCurtainVisible(): boolean {
+    return this.transectCurtainOn && Boolean(this.transectGroup.getObjectByName("transect-curtain"));
+  }
+
+  private buildTransectCurtain(samples: TransectSample[]): void {
+    const group = new THREE.Group();
+    group.name = "transect-curtain";
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const mohoPts: THREE.Vector3[] = [];
+    samples.forEach((sample, i) => {
+      const radii = curtainRadii(sample);
+      const top = curtainPoint(sample, radii.surface);
+      const moho = curtainPoint(sample, radii.moho);
+      const mantle = curtainPoint(sample, radii.mantle);
+      positions.push(top.x, top.y, top.z, moho.x, moho.y, moho.z, mantle.x, mantle.y, mantle.z);
+      const [r, g, b] = bouguerCurtainRgb(sample.bouguerMgal);
+      colors.push(r, g, b, r * 0.72, g * 0.72, b * 0.72, 0.42, 0.28, 0.22);
+      mohoPts.push(new THREE.Vector3(moho.x, moho.y, moho.z));
+      if (i < samples.length - 1) {
+        const a = i * 3;
+        indices.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+        indices.push(a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
+    );
+    mesh.renderOrder = 4;
+    group.add(mesh);
+    if (mohoPts.length >= 2) {
+      const mohoLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(mohoPts),
+        new THREE.LineBasicMaterial({ color: 0x7ddec8, transparent: true, opacity: 0.95 }),
+      );
+      mohoLine.renderOrder = 5;
+      group.add(mohoLine);
+      const glow = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mohoPts), Math.max(48, mohoPts.length), 0.006, 6, false),
+        new THREE.MeshBasicMaterial({
+          color: 0x9fffe8,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      glow.renderOrder = 5;
+      group.add(glow);
+    }
+    const hoverGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    this.transectHoverColumn = new THREE.Line(
+      hoverGeo,
+      new THREE.LineBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.95 }),
+    );
+    this.transectHoverColumn.visible = false;
+    this.transectHoverColumn.renderOrder = 6;
+    group.add(this.transectHoverColumn);
+    group.visible = this.transectCurtainOn;
+    this.transectGroup.add(group);
   }
 
   setTransectHover(lat: number | null, lon: number | null): void {
     if (!this.transectHover) return;
     if (lat == null || lon == null) {
       this.transectHover.visible = false;
+      if (this.transectHoverColumn) this.transectHoverColumn.visible = false;
       return;
     }
     this.transectHover.position.copy(latLonToScene(lat, lon, SCENE_RADIUS * 1.035));
     this.transectHover.visible = true;
+    const sample =
+      this.transectSamples.find((item) => Math.abs(item.lat - lat) < 1e-6 && Math.abs(item.lon - lon) < 1e-6) ??
+      this.transectSamples.reduce<TransectSample | null>((best, item) => {
+        if (!best) return item;
+        const d = Math.hypot(item.lat - lat, item.lon - lon);
+        const bd = Math.hypot(best.lat - lat, best.lon - lon);
+        return d < bd ? item : best;
+      }, null);
+    if (sample && this.transectHoverColumn) {
+      const radii = curtainRadii(sample);
+      const top = curtainPoint(sample, radii.surface * 1.01);
+      const bot = curtainPoint(sample, radii.mantle);
+      this.transectHoverColumn.geometry.dispose();
+      this.transectHoverColumn.geometry = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(top.x, top.y, top.z),
+        new THREE.Vector3(bot.x, bot.y, bot.z),
+      ]);
+      this.transectHoverColumn.visible = this.transectCurtainOn;
+    }
   }
 
   clearTransect(): void {
@@ -771,6 +879,8 @@ export class MoonScene {
     });
     this.transectGroup.clear();
     this.transectHover = null;
+    this.transectHoverColumn = null;
+    this.transectSamples = [];
     this.transectLabelAt = null;
     for (const id of ["transect-a", "transect-b"]) {
       const label = this.labelNodes.get(id);

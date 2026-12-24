@@ -14,7 +14,7 @@ Interactive 3D Moon for a static host. The globe shows the live terminator, phas
 | [`?radar=1`](https://kellybyron2222-dev.github.io/live-moon/?radar=1) | Chang'e-4 / Yutu-2 LPR section |
 | [`?tour=1`](https://kellybyron2222-dev.github.io/live-moon/?tour=1) | Guided tour, stop 1 of 10 |
 
-Other share parameters include `?event=apollo14-sivb`, `?cutaway=1`, `?view=spectrogram`, `?view=moveout`, `?missions=1`, and `?t=2026-12-26T08:30:00.000Z`. Preset transects are `imbrium`, `orientale`, `spa`, and `dichotomy`. Press `?` in the app for keyboard shortcuts. Geophysical profiles export CSV (`distance_km,lat_deg,lon_deg,lola_elevation_km,grail_bouguer_mgal,grail_moho_km`) and PNG; the seismic dock exports the active Waveform, STFT, or Moveout canvas.
+Other share parameters include `?event=apollo14-sivb`, `?cutaway=1`, `?view=spectrogram`, `?view=moveout`, `?view=traveltime`, `?missions=1`, and `?t=2026-12-26T08:30:00.000Z`. Press `H` for presentation mode. Preset transects are `imbrium`, `orientale`, `spa`, and `dichotomy`. Press `?` in the app for keyboard shortcuts. Geophysical profiles export CSV (`distance_km,lat_deg,lon_deg,lola_elevation_km,grail_bouguer_mgal,grail_moho_km`) and PNG; the seismic dock exports the active Waveform, STFT, Moveout, or T–Δ canvas, plus a `time_s,amplitude` CSV of the loaded Apollo trace.
 
 ## Live vs near-live vs historic
 
