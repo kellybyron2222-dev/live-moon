@@ -179,6 +179,22 @@ function setLayersOpen(open: boolean): void {
   $("btn-mobile-layers").classList.toggle("active", open);
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+async function settleMobileFlyViewport(): Promise<void> {
+  if (!isMobileLayout()) return;
+  const layersOpen = $("panel-left").classList.contains("open");
+  const catalogOpen = $("panel-right").classList.contains("open");
+  if (layersOpen) setLayersOpen(false);
+  if (catalogOpen) setCatalogOpen(false);
+  await nextFrame();
+  await nextFrame();
+}
+
 function uniqueStations(event: MoonEvent): string[] {
   return [...new Set(event.recordings.map((r) => r.station))];
 }
@@ -662,6 +678,7 @@ async function setRadarVisible(on: boolean, fly: boolean): Promise<void> {
   }
   renderRadarPanel();
   if (on && fly && radar) {
+    await settleMobileFlyViewport();
     setFollowEarth(false);
     scene.flyToRadar(radar);
   }
@@ -685,6 +702,7 @@ async function setKaguyaVisible(on: boolean, flyTrackId?: string): Promise<void>
   }
   renderRadarPanel();
   if (on && flyTrackId && kaguya) {
+    await settleMobileFlyViewport();
     setFollowEarth(false);
     if (flyTrackId === "crisium" || flyTrackId === "serenitatis") scene.flyToKaguyaOverview(flyTrackId);
     else scene.flyToKaguyaOverview();
@@ -812,6 +830,22 @@ function renderTour(): void {
     next.textContent = "Next stop";
     exit.hidden = false;
   }
+  syncMobileTourBar();
+}
+
+function syncMobileTourBar(): void {
+  const bar = document.getElementById("mobile-tour-bar");
+  if (!bar) return;
+  const show = tourActive && isMobileLayout() && Boolean(tour[tourIndex]);
+  bar.hidden = !show;
+  if (!show) return;
+  const stop = tour[tourIndex];
+  setText("mobile-tour-kicker", `${tourIndex + 1} / ${tour.length}`);
+  setText("mobile-tour-title", stop.title);
+  const prev = $("btn-mobile-tour-prev") as HTMLButtonElement;
+  const next = $("btn-mobile-tour-next") as HTMLButtonElement;
+  prev.disabled = tourIndex <= 0;
+  next.textContent = tourIndex >= tour.length - 1 ? "Finish" : "Next";
 }
 
 function resolveTourIndex(token: string): number {
@@ -873,6 +907,23 @@ function exitTour(): void {
   document.body.classList.remove("tour-active");
   renderTour();
   history.replaceState(null, "", currentShareUrl());
+}
+
+function tourPrev(): void {
+  if (!tourActive) return;
+  void applyTourStop(tourIndex - 1);
+}
+
+function tourNext(): void {
+  if (!tourActive) {
+    void applyTourStop(0);
+    return;
+  }
+  if (tourIndex >= tour.length - 1) {
+    exitTour();
+    return;
+  }
+  void applyTourStop(tourIndex + 1);
 }
 
 function renderCredits(file: CreditsFile | null): void {
@@ -1088,22 +1139,12 @@ function bindUi(): void {
   });
   $("btn-audit").addEventListener("click", () => openAuditDrawer());
   $("btn-audit-close").addEventListener("click", () => ($("audit") as HTMLDialogElement).close());
-  $("btn-tour-prev").addEventListener("click", () => {
-    if (!tourActive) return;
-    void applyTourStop(tourIndex - 1);
-  });
-  $("btn-tour-next").addEventListener("click", () => {
-    if (!tourActive) {
-      void applyTourStop(0);
-      return;
-    }
-    if (tourIndex >= tour.length - 1) {
-      exitTour();
-      return;
-    }
-    void applyTourStop(tourIndex + 1);
-  });
+  $("btn-tour-prev").addEventListener("click", () => tourPrev());
+  $("btn-tour-next").addEventListener("click", () => tourNext());
   $("btn-tour-exit").addEventListener("click", () => exitTour());
+  $("btn-mobile-tour-prev").addEventListener("click", () => tourPrev());
+  $("btn-mobile-tour-next").addEventListener("click", () => tourNext());
+  $("btn-mobile-tour-exit").addEventListener("click", () => exitTour());
   $("btn-share").addEventListener("click", async () => {
     const link = currentShareUrl();
     try {
@@ -1198,6 +1239,7 @@ function bindUi(): void {
     scene.resize();
     seismogram.resize();
     transectPanel.resize();
+    syncMobileTourBar();
   });
 }
 

@@ -1404,6 +1404,10 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   let bottom = h - pad;
   const topbar = document.querySelector(".topbar");
   if (topbar) top = Math.max(top, topbar.getBoundingClientRect().bottom + (w < 860 ? 18 : 8));
+  const mobileTour = document.getElementById("mobile-tour-bar");
+  if (mobileTour && !mobileTour.hidden && getComputedStyle(mobileTour).display !== "none") {
+    top = Math.max(top, mobileTour.getBoundingClientRect().bottom + 6);
+  }
   const scrubber = document.getElementById("time-scrubber");
   if (scrubber && !scrubber.hidden) {
     top = Math.max(top, scrubber.getBoundingClientRect().bottom + 6);
@@ -1417,8 +1421,8 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   const radar = document.getElementById("radar-panel");
   if (radar && !radar.hidden) {
     const box = radar.getBoundingClientRect();
-    if (box.width > w * 0.7) bottom = Math.min(bottom, box.top - 6);
-    else right = Math.min(right, box.left - 6);
+    if (w < 860 || box.width > w * 0.7) bottom = Math.min(bottom, box.top - 6);
+    if (w < 860 || box.width <= w * 0.7) right = Math.min(right, box.left - 6);
   }
   const chip = document.getElementById("radar-chip");
   if (chip && !chip.hidden) {
@@ -1443,7 +1447,8 @@ function labelSafeRect(w: number, h: number): { left: number; top: number; right
   const leftPanel = document.getElementById("panel-left");
   if (leftPanel && getComputedStyle(leftPanel).display !== "none") {
     const box = leftPanel.getBoundingClientRect();
-    if (box.width > 40 && box.height > 40) left = Math.max(left, box.right + 6);
+    const mobileOverlay = w < 860;
+    if (!mobileOverlay && box.width > 40 && box.height > 40) left = Math.max(left, box.right + 6);
   }
   const rightPanel = document.getElementById("panel-right");
   if (rightPanel && getComputedStyle(rightPanel).display !== "none") {
