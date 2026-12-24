@@ -13,11 +13,16 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="moon-canvas"></canvas>
+      <canvas id="moon-canvas" tabindex="0" aria-label="Interactive 3D Moon. Drag to orbit, scroll or pinch to zoom."></canvas>
       <div id="labels" aria-hidden="true"></div>
       <aside class="interior-hud" id="interior-hud" hidden>
-        <div class="player-kicker">Weber 2011 · Garcia 2011</div>
-        <strong>Lunar interior reference model</strong>
+        <div class="interior-hud-head">
+          <div>
+            <div class="player-kicker">Weber 2011 · Garcia 2011</div>
+            <strong>Lunar interior reference model</strong>
+          </div>
+          <button type="button" id="btn-interior-hud-toggle" aria-expanded="true" aria-controls="interior-hud-rows">Hide</button>
+        </div>
         <div id="interior-hud-rows"></div>
         <p class="hint">Predicted P/S times use this published model, not raw picks.</p>
       </aside>
@@ -28,15 +33,12 @@
           <h1><span class="title-desktop">Live Moon Model</span><span class="title-mobile">LIVE MOON</span></h1>
         </div>
         <div class="badges" id="badges">
-          <button type="button" class="badge live" id="badge-live" aria-expanded="false" aria-controls="libration-panel"><span class="badge-short">Live</span><span class="badge-long">Live · astronomy-engine</span></button>
+          <button type="button" class="badge live" id="badge-live" aria-expanded="false" aria-controls="libration-panel"><span class="badge-short">Live</span><span class="badge-long">Live · JPL Horizons</span></button>
           <span class="badge near" id="badge-ephem"><span class="badge-short">Near-live</span><span class="badge-long">Near-live · ephemeris</span></span>
-          <span class="badge hist"><span class="badge-short">Historic</span><span class="badge-long">Historic · Apollo / GRAIL / radar</span></span>
         </div>
         <div class="top-actions">
           <button type="button" id="btn-time" aria-expanded="false" aria-controls="time-scrubber" title="Time scrubber">Time</button>
           <button type="button" id="btn-audit">Audit &amp; Provenance</button>
-          <button type="button" id="btn-credits">Credits</button>
-          <button type="button" id="btn-libration">Astronomy</button>
           <button type="button" id="btn-share" aria-label="Share link"><span class="share-desktop">Share Link</span><span class="share-mobile" aria-hidden="true">↗</span></button>
           <button type="button" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
           <button type="button" id="btn-presentation" aria-label="Presentation mode" title="Presentation mode (H)">Present</button>
@@ -48,6 +50,7 @@
         <button type="button" id="btn-more-shortcuts">Shortcuts</button>
         <button type="button" id="btn-more-reset">Reset View</button>
         <button type="button" id="btn-more-credits">Credits</button>
+        <button type="button" id="btn-more-astronomy">Astronomy</button>
         <button type="button" id="btn-more-presentation">Presentation</button>
       </div>
       <button type="button" class="presentation-exit" id="btn-presentation-exit" hidden>Exit (H)</button>
@@ -81,13 +84,16 @@
 
       <aside class="libration-panel" id="libration-panel" hidden>
         <div class="radar-head">
-          <div class="player-kicker">Live · astronomy-engine</div>
+          <div class="player-kicker">Live · JPL Horizons</div>
           <button type="button" id="btn-libration-close" aria-label="Close astronomy readout">×</button>
         </div>
         <strong id="libration-phase">—</strong>
         <dl class="kv" id="libration-kv"></dl>
       </aside>
       <div class="share-toast" id="share-toast" hidden>Link copied</div>
+      <div class="pick-toast" id="pick-toast" hidden role="status" aria-live="polite"></div>
+      <p class="mobile-phase-pill" id="mobile-phase-pill" hidden>Phase · —</p>
+      <p class="mobile-hint" id="mobile-hint" hidden>Drag to orbit · Tap a dot or tab to explore</p>
       <aside class="mission-card" id="mission-card" hidden>
         <div class="radar-head">
           <div class="player-kicker" id="mission-kicker">Landing site</div>
@@ -139,17 +145,21 @@
         <div class="panel-body">
           <div class="desktop-only-rail" id="desktop-tour-time">
           <h2>Tour</h2>
-          <div class="tour" id="tour">
+          <div class="tour collapsed" id="tour">
             <div class="player-kicker" id="tour-kicker">Tour</div>
             <strong id="tour-title">The Moon Tonight</strong>
             <div class="hint" id="tour-sub"></div>
             <p class="hint" id="tour-caption"></p>
             <div class="row">
-              <button type="button" id="btn-tour-prev">Previous</button>
-              <button type="button" id="btn-tour-next">Next stop</button>
+              <button type="button" id="btn-tour-start">Start Tour</button>
+              <button type="button" id="btn-tour-prev" hidden>Previous</button>
+              <button type="button" id="btn-tour-next" hidden>Next stop</button>
               <button type="button" id="btn-tour-exit" hidden>Exit tour</button>
             </div>
           </div>
+
+          <h2>Live Feeds</h2>
+          <p class="hint" id="dsn-status">DSN: checking…</p>
 
           <h2>Time</h2>
           <div class="row">
@@ -234,20 +244,41 @@
             Kaguya LRS curtains follow the real 1,150–1,280 km 2008 ground tracks and stand above the mare floors with labeled vertical exaggeration. Apparent depth is vacuum range; real depth assumes εr = 4.0.
           </p>
           </div>
-          <p class="hint" id="dsn-status">DSN: checking…</p>
-          <p class="hint layers-footer">Press <kbd>?</kbd> for keyboard shortcuts.</p>
+          <p class="hint layers-footer">Press <kbd>?</kbd> for keyboard shortcuts. <button type="button" class="linkish" id="btn-credits">Credits</button></p>
         </div>
       </aside>
 
       <aside class="panel right" id="panel-right">
         <button type="button" class="panel-toggle" data-panel="panel-right">Catalog</button>
-        <div class="panel-body" id="seismic-core">
-          <h2>Moon phase</h2>
+        <div class="panel-body" id="right-core">
+          <div id="astro-block">
+          <h2>Moon Phase &amp; Libration</h2>
           <p class="readout big" id="phase-readout">—</p>
           <dl class="kv" id="astro-kv"></dl>
+          </div>
+        <div id="seismic-core">
           <p class="note" id="seismo-note">
             No working seismometer is currently on the Moon. The Apollo network was shut down on 30 September 1977.
           </p>
+
+          <h2>Event catalog</h2>
+          <p class="hint" id="catalog-count"></p>
+          <label class="field">
+            Search
+            <input type="search" id="catalog-search" placeholder="id, label, cluster" />
+          </label>
+          <div class="filters" id="type-filters">
+            <button type="button" data-type="recorded" class="active">Recorded</button>
+            <button type="button" data-type="multistation">Multi-station</button>
+            <button type="button" data-type="all">All</button>
+            <button type="button" data-type="artificial_impact">Impacts</button>
+            <button type="button" data-type="deep_moonquake">Deep</button>
+            <button type="button" data-type="shallow_moonquake">Shallow</button>
+            <button type="button" data-type="meteoroid_impact">Meteoroid</button>
+          </div>
+          <div class="timeline" id="timeline"></div>
+          <ul class="catalog" id="catalog"></ul>
+          <div class="inspect" id="inspect">Click a station, event, or orbiter.</div>
 
           <h2>Chandrayaan-3 ILSA (2023)</h2>
           <label class="check"><input type="checkbox" id="toggle-ilsa" /> Chandrayaan-3 ILSA catalog</label>
@@ -269,25 +300,7 @@
             <ul class="catalog" id="ilsa-catalog"></ul>
             <div class="inspect" id="ilsa-inspect">Select an ILSA catalog event.</div>
           </div>
-
-          <h2>Event catalog</h2>
-          <p class="hint" id="catalog-count"></p>
-          <label class="field">
-            Search
-            <input type="search" id="catalog-search" placeholder="id, label, cluster" />
-          </label>
-          <div class="filters" id="type-filters">
-            <button type="button" data-type="recorded" class="active">Recorded</button>
-            <button type="button" data-type="multistation">Multi-station</button>
-            <button type="button" data-type="all">All</button>
-            <button type="button" data-type="artificial_impact">Impacts</button>
-            <button type="button" data-type="deep_moonquake">Deep</button>
-            <button type="button" data-type="shallow_moonquake">Shallow</button>
-            <button type="button" data-type="meteoroid_impact">Meteoroid</button>
-          </div>
-          <div class="timeline" id="timeline"></div>
-          <ul class="catalog" id="catalog"></ul>
-          <div class="inspect" id="inspect">Click a station, event, or orbiter.</div>
+        </div>
         </div>
       </aside>
 
@@ -309,7 +322,9 @@
           <p class="hint" id="radar-ce5-note" hidden>
             Stationary 12-antenna array: antenna pairs vs two-way travel time, no uncalibrated depth axis.
           </p>
-          <img id="radar-image" alt="Chang'e-4 radargram" />
+          <button type="button" class="radar-image-btn" id="btn-radar-enlarge" aria-label="Enlarge radargram">
+            <img id="radar-image" alt="Chang'e-4 radargram" />
+          </button>
           <p class="hint" id="radar-caption"></p>
         </div>
       </section>
@@ -338,8 +353,9 @@
         </div>
       </section>
       <button type="button" class="transect-chip" id="transect-chip" hidden>Geophysical Profile</button>
+      <button type="button" class="player-chip" id="player-chip">Seismic replay</button>
 
-      <section class="player" id="player">
+      <section class="player collapsed" id="player">
         <div class="player-head">
           <div>
             <div class="player-kicker" id="player-kicker">Historic replay</div>
@@ -348,6 +364,7 @@
           <div class="player-actions">
             <button type="button" id="btn-play">Play</button>
             <button type="button" id="btn-stop">Stop</button>
+            <button type="button" id="btn-player-close" aria-label="Collapse seismic player">×</button>
           </div>
         </div>
         <div class="dock-modes" id="dock-modes">
@@ -355,6 +372,7 @@
           <button type="button" data-dock="spectrogram">Spectrogram</button>
           <button type="button" data-dock="moveout">Multi-Station Moveout</button>
           <button type="button" data-dock="traveltime">Travel-Time (T–Δ)</button>
+          <button type="button" id="btn-travel-full" hidden aria-pressed="false">Full 180°</button>
           <label class="check dock-check"><input type="checkbox" id="toggle-predicted-arrivals" checked /> P/S markers</label>
           <button type="button" id="btn-export-seismic-csv">Export CSV</button>
           <button type="button" id="btn-export-seismic-png">Export PNG</button>
@@ -376,13 +394,18 @@
       </form>
     </dialog>
 
-    <dialog id="shortcuts" class="shortcuts-dialog">
+    <dialog id="shortcuts" class="shortcuts-dialog" tabindex="-1">
       <div class="audit-head">
         <h2>Keyboard shortcuts</h2>
         <button type="button" id="btn-shortcuts-close" aria-label="Close keyboard shortcuts">×</button>
       </div>
       <p class="hint">Shortcuts are ignored while you type in a field. Esc closes any open modal or drawer.</p>
       <div id="shortcuts-body"></div>
+    </dialog>
+
+    <dialog id="radar-lightbox" class="radar-lightbox" aria-label="Radargram lightbox">
+      <button type="button" id="btn-radar-lightbox-close" aria-label="Close radargram">×</button>
+      <img id="radar-lightbox-image" alt="" />
     </dialog>
 
     <dialog id="audit" class="audit-dialog">

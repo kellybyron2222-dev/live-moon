@@ -158,6 +158,18 @@ h2 { margin: 0.9rem 0 0.45rem; font-size: 0.78rem; letter-spacing: 0.12em; text-
 .legend-title { font-size: 0.78rem; margin-bottom: 0.25rem; }
 .legend img { width: 100%; height: auto; display: block; margin: 0.25rem 0; border-radius: 6px; }
 .tour { display: grid; gap: 0.35rem; }
+.tour.collapsed #tour-kicker,
+.tour.collapsed #tour-sub,
+.tour.collapsed #tour-caption,
+.tour.collapsed #tour-title { display: none; }
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  border-radius: 0;
+}
 .field input[type="search"] { width: 100%; background: #0c121a; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; }
 
 :root {
@@ -208,6 +220,29 @@ body.radar-docked .panel.right {
   position: absolute; top: 4.4rem; left: 50%; transform: translateX(-50%);
   z-index: 9; background: #123028; color: #d9fff4; border: 1px solid var(--live);
   border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.8rem;
+}
+.pick-toast {
+  position: absolute; top: 5.1rem; left: 50%; transform: translateX(-50%);
+  z-index: 12; max-width: min(420px, calc(100vw - 1.4rem));
+  background: rgba(8, 14, 22, 0.94); color: #e7eef5; border: 1px solid var(--accent);
+  border-radius: 12px; padding: 0.45rem 0.75rem; font-size: 0.82rem;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+}
+.mobile-phase-pill, .mobile-hint { display: none; }
+.radar-image-btn {
+  display: block; width: 100%; padding: 0; border: 0; background: transparent; border-radius: 8px;
+}
+.radar-lightbox {
+  width: min(96vw, 1400px); max-width: 96vw; max-height: 94vh;
+  padding: 0.6rem; background: #05070c;
+}
+.radar-lightbox img { width: 100%; height: auto; max-height: 86vh; object-fit: contain; display: block; }
+.radar-lightbox button {
+  position: absolute; top: 0.45rem; right: 0.45rem; width: 2rem; height: 2rem; padding: 0;
+}
+.catalog .catalog-only {
+  display: inline-block; margin-left: 0.35rem; padding: 0.02rem 0.38rem;
+  border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.66rem;
 }
 .time-scrubber {
   position: absolute; top: 4.15rem;
@@ -271,6 +306,32 @@ body.dock-tall.transect-docked .panel.left {
   position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.7rem;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
   padding: 0.65rem 0.8rem 0.55rem;
+  transition: transform 0.28s ease, opacity 0.28s ease, max-height 0.28s ease;
+}
+.player.collapsed {
+  display: none;
+}
+.player-chip {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 0.7rem;
+  transform: translateX(-50%);
+  z-index: 6;
+  font-size: 0.74rem;
+}
+body.player-collapsed .player-chip { display: inline-flex; }
+body.player-collapsed .panel { bottom: 3.4rem; }
+body.player-collapsed .radar-panel,
+body.player-collapsed .radar-chip,
+body.player-collapsed .transect-panel,
+body.player-collapsed .transect-chip,
+body.player-collapsed .mission-card { bottom: 3.5rem; }
+body.player-collapsed.transect-docked .panel.left {
+  bottom: calc(3.5rem + 232px + 0.4rem);
+}
+body.player-collapsed.radar-docked .panel.right {
+  bottom: calc(3.5rem + var(--radar-panel-max-h) + 0.5rem);
 }
 .dock-modes { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; align-items: center; }
 .dock-modes button { font-size: 0.74rem; padding: 0.22rem 0.55rem; }
@@ -279,8 +340,12 @@ body.dock-tall.transect-docked .panel.left {
   position: absolute; left: 21.6rem; top: 5.1rem; transform: none;
   width: min(280px, calc(100vw - 23rem));
   background: rgba(8, 12, 18, 0.9); border: 1px solid var(--line); border-radius: 12px;
-  padding: 0.55rem 0.7rem 0.45rem; z-index: 3; pointer-events: none;
+  padding: 0.55rem 0.7rem 0.45rem; z-index: 3; pointer-events: auto;
 }
+.interior-hud-head { display: flex; justify-content: space-between; gap: 0.4rem; align-items: start; }
+.interior-hud-head button { font-size: 0.68rem; padding: 0.12rem 0.45rem; }
+.interior-hud.collapsed #interior-hud-rows,
+.interior-hud.collapsed .hint { display: none; }
 .interior-hud strong { display: block; margin: 0.15rem 0 0.35rem; font-size: 0.86rem; }
 .interior-hud .row-item { display: grid; grid-template-columns: 10px 1fr; gap: 0.4rem; margin: 0.18rem 0; font-size: 0.72rem; color: #d5e4ef; }
 .interior-legend { display: grid; gap: 0.28rem; margin: 0.45rem 0 0.2rem; }
@@ -399,7 +464,42 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     padding: 0;
     font-size: 1.05rem;
   }
-  #btn-time, #btn-audit, #btn-credits, #btn-libration, #btn-shortcuts, #btn-presentation { display: none; }
+  #btn-time, #btn-audit, #btn-credits, #btn-shortcuts, #btn-presentation { display: none; }
+  .mobile-phase-pill {
+    display: block;
+    position: absolute;
+    top: calc(48px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    margin: 0;
+    padding: 0.18rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(8, 12, 18, 0.82);
+    border: 1px solid var(--line);
+    color: var(--live);
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+  .mobile-hint {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 8;
+    margin: 0;
+    max-width: calc(100vw - 1.4rem);
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(8, 12, 18, 0.78);
+    color: #d5e4ef;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    transition: opacity 0.35s ease;
+  }
+  .mobile-hint.faded { opacity: 0; pointer-events: none; }
+  body.mobile-sheet-open .mobile-hint { display: none; }
   #btn-more { display: inline-flex; align-items: center; justify-content: center; }
   #btn-share { width: 44px; }
   .more-menu:not([hidden]) {
@@ -494,7 +594,8 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
     min-height: 0;
   }
   .mobile-sheet-body .panel-body,
-  .mobile-sheet-body #seismic-core { padding: 0; }
+  .mobile-sheet-body #seismic-core,
+  .mobile-sheet-body #right-core { padding: 0; }
   .mobile-sheet-body .desktop-only-rail { display: none; }
   .mobile-sheet .player,
   .mobile-sheet .radar-panel,
@@ -552,7 +653,18 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   }
   body.mobile-sheet-open .mission-card { display: none !important; }
   .share-toast { top: 3.4rem; }
-  .interior-hud { left: 0.6rem; top: 3.5rem; width: calc(100vw - 1.2rem); }
+  .interior-hud {
+    left: 0.6rem;
+    right: 0.6rem;
+    top: auto;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: 4.6rem;
+    overflow: hidden;
+  }
+  body.mobile-sheet-open .interior-hud { display: none !important; }
+  .legend img { display: none; }
+  .player-chip { display: none !important; }
   .audit-dialog { width: calc(100vw - 0.8rem); max-width: calc(100vw - 0.8rem); max-height: 86vh; overflow-x: hidden; }
   .audit-toolbar .field { min-width: 0; }
   .table-wrap { max-width: 100%; }
@@ -562,6 +674,11 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   .dock-modes button { font-size: 0.68rem; padding: 0.28rem 0.45rem; min-height: 36px; }
   .player { padding: 0.5rem 0.65rem 0.45rem; }
   .check, .stack button, .row button, .filters button { min-height: 40px; }
+  .check input[type="checkbox"] { width: 28px; height: 28px; }
+  input[type="range"] { min-height: 36px; }
+  .mobile-sheet .interior-hud { display: none; }
+  .mobile-sheet .timeline { display: none; }
+  .mobile-sheet #seismo-note { font-size: 0.72rem; }
 }
 
 @media (min-width: 768px) {
@@ -615,6 +732,10 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
 body.presentation .topbar,
 body.presentation .panel,
 body.presentation .player,
+body.presentation .player-chip,
+body.presentation .pick-toast,
+body.presentation .mobile-phase-pill,
+body.presentation .mobile-hint,
 body.presentation .radar-panel,
 body.presentation .transect-panel,
 body.presentation .radar-chip,

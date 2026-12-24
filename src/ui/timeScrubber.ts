@@ -56,7 +56,7 @@ export function liveBadgeCopy(clock: Date, now: Date, epsilonS = LIVE_BADGE_EPSI
   return {
     scrub: false,
     short: "Live",
-    long: "Live · astronomy-engine",
+    long: "Live · JPL Horizons",
   };
 }
 

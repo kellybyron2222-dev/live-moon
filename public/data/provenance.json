@@ -2,7 +2,7 @@
  "schema": "live-moon/provenance/v1",
  "generated_utc": "2026-12-24T18:10:00Z",
  "generator": "pipeline/16_build_provenance.py",
- "purpose": "Full auditability of every dataset: origin, sources, retrieval, checksums, processing, verification and caveats (requested by Byron Kelly; post-MVP feature).",
+ "purpose": "Full auditability of every dataset: origin, sources, retrieval, checksums, processing, verification and caveats.",
  "checksum_policy": {
   "raw_files": "MD5 and byte size computed from files on disk in raw/ and pipeline/raw/ at generation time.",
   "shipped_files": "SHA-256 and byte size computed from files in public/data/ at generation time.",
@@ -1738,7 +1738,7 @@
    "id": "lunar_landing_sites",
    "name": "Verified lunar landing sites and upcoming geophysics mission pins",
    "status": "historic",
-   "agency_and_citation": "NASA NSSDCA Table of Anthropogenic Impacts and Spacecraft on the Moon (David R. Williams); Apollo LM coordinates from LROC / Wagner et al. 2017 as tabulated by NSSDCA lunar_sites.html. Artemis III candidate regions: NASA HQ, 28 Oct 2024. FSS Schrödinger planning coordinate from published FSS landing-site studies.",
+   "agency_and_citation": "NASA NSSDCA Table of Anthropogenic Impacts and Spacecraft on the Moon (David R. Williams); Apollo LM coordinates from LROC / Wagner et al. 2017 as tabulated by NSSDCA lunar_sites.html. Artemis III candidate regions: NASA HQ, 28 Oct 2024. FSS Schr\u00f6dinger planning coordinate from published FSS landing-site studies.",
    "source_urls": [
     "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
     "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html",
@@ -1772,14 +1772,14 @@
     "Pins are published coordinates, typically ~0.001 deg (~30 m) for LROC-imaged landers; Artemis III and FSS pins are planning/candidate locations.",
     "Chang'e-4 notes mention Yutu-2 500 MHz LPR; the shipped globe radar curtain is the processed 60 MHz low-frequency section.",
     "No seismometer is operating on the Moon. Chandrayaan-3 ILSA catalog metadata are shipped; raw waveforms remain restricted / HTTP 403.",
-    "FSS delivery lander is TBD after the 2026 Draper CLPS contract change; the pin is a Schrödinger Basin planning coordinate."
+    "FSS delivery lander is TBD after the 2026 Draper CLPS contract change; the pin is a Schr\u00f6dinger Basin planning coordinate."
    ]
   },
   {
    "id": "change3_lpr_radar",
-   "name": "Chang'e-3 Yutu lunar penetrating radar, channel 2B (500 MHz) radargram, Mare Imbrium N105–N208",
+   "name": "Chang'e-3 Yutu lunar penetrating radar, channel 2B (500 MHz) radargram, Mare Imbrium N105\u2013N208",
    "status": "historic",
-   "agency_and_citation": "LPR data: CNSA / CLEP Ground Research and Application System. Processed channel 2B radargram, distance, and elevation: Ding, C. Y., Xiao, Z., Su, Y., Cui, J. (2019), A rocky hill on the continuous ejecta of Ziwei crater revealed by the Chang'e-3 mission, Earth and Planetary Physics 4(1), 1–6, doi:10.26464/epp2020016. Dataset: Zenodo DOI 10.5281/zenodo.3706705, CC-BY-4.0.",
+   "agency_and_citation": "LPR data: CNSA / CLEP Ground Research and Application System. Processed channel 2B radargram, distance, and elevation: Ding, C. Y., Xiao, Z., Su, Y., Cui, J. (2019), A rocky hill on the continuous ejecta of Ziwei crater revealed by the Chang'e-3 mission, Earth and Planetary Physics 4(1), 1\u20136, doi:10.26464/epp2020016. Dataset: Zenodo DOI 10.5281/zenodo.3706705, CC-BY-4.0.",
    "source_urls": [
     "https://zenodo.org/records/3706705",
     "https://doi.org/10.5281/zenodo.3706705",
@@ -1814,7 +1814,7 @@
    "pipeline_scripts": [
     "scripts/17_ce3_lpr.py (sha256 095eaaf2229776277ce00dddbeeb00e825e4f8933abdf88b99b2330094203b49)"
    ],
-   "coordinate_convention": "Landing site 44.12 N, 19.51 W (340.49 E). The MATLAB record has no per-trace latitude/longitude. Horizontal axis is route distance from navigation point N101 (33.289–107.4 m, N105–N208). Vertical axis is two-way travel time; displayed apparent depths assume relative permittivity and are approximate.",
+   "coordinate_convention": "Landing site 44.12 N, 19.51 W (340.49 E). The MATLAB record has no per-trace latitude/longitude. Horizontal axis is route distance from navigation point N101 (33.289\u2013107.4 m, N105\u2013N208). Vertical axis is two-way travel time; displayed apparent depths assume relative permittivity and are approximate.",
    "processing_steps": [
     "Read processed channel 2B radargram data_ch2b [2104 x 1575] plus distance dis and elevation ter_pos from data_gpr.mat",
     "Instantaneous amplitude (Hilbert envelope) along each trace",
@@ -1825,7 +1825,7 @@
    ],
    "verification_checks": [
     "Zenodo data_gpr.mat MD5 437751edc0b4660bde4be580b146848e matches the repository checksum",
-    "ce3_lpr.json schema live-moon/radar/ce3-lpr/v1; 1575 traces; distance range 33.289–107.4 m",
+    "ce3_lpr.json schema live-moon/radar/ce3-lpr/v1; 1575 traces; distance range 33.289\u2013107.4 m",
     "Shipped SHA-256 values match MANIFEST.json staged_assets for ce3_lpr.json, ce3_lpr_radargram.webp, and ce3_lpr_radargram_panel.webp",
     "QC: first-arrival sample median 120; first-arrival vs elevation correlation 0.835; nan_count 0"
    ],
@@ -1964,8 +1964,8 @@
    },
    {
     "path": "public/data/tour.json",
-    "bytes": 6261,
-    "sha256": "466ab6cc2b200a9c03453a522bcdb653131391fb525a0ef87c5c4222382f9bc3"
+    "bytes": 6304,
+    "sha256": "f23247cba913787d9b0bb2f5a4a53c3514eb3f2253dc2862de2e83abc0ccca5c"
    }
   ]
  },

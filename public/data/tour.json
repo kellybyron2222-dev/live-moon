@@ -10,7 +10,7 @@
     "layer": "optical",
     "cutaway": false,
     "follow_earth": true,
-    "caption": "Phase, the terminator, sub-solar and sub-Earth points, and optical libration are computed in the browser with astronomy-engine. Open the clock button to scrub the 10-day Horizons window; the LIVE badge switches to TIME-SCRUB whenever the clock is more than 60 s from real time. No seismometer is operating on the Moon."
+    "caption": "Phase, the terminator, sub-solar and sub-Earth points, and optical libration are computed in the browser from the live Moon ephemeris, cross-checked against JPL Horizons. Open the clock button to scrub the 10-day Horizons window; the LIVE badge switches to TIME-SCRUB whenever the clock is more than 60 s from real time. No seismometer is operating on the Moon."
   },
   {
     "id": "orbiters_dsn",
