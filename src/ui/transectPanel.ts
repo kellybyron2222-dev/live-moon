@@ -111,7 +111,7 @@ export class TransectPanel {
       84,
     );
 
-    this.paintChart(ctx, 36, 108, canvas.width - 72, canvas.height - 188, false);
+    this.paintChart(ctx, 36, 108, canvas.width - 88, canvas.height - 188, false);
 
     ctx.fillStyle = "#8aa0b5";
     ctx.font = "16px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -177,19 +177,19 @@ export class TransectPanel {
     }
 
     const padL = Math.max(46, w * 0.08);
-    const padR = Math.max(12, w * 0.02);
+    const padR = Math.max(18, w * 0.028);
     const padT = Math.max(22, h * 0.09);
-    const gap = Math.max(16, h * 0.045);
+    const gap = Math.max(28, h * 0.078);
     const plotW = w - padL - padR;
     const distMax = this.samples[this.samples.length - 1].distanceKm || 1;
     const elev = this.samples.map((s) => s.elevationKm);
     const moho = this.samples.map((s) => s.elevationKm - s.crustKm);
     const zMax = Math.max(...elev) + 2;
     const zMin = Math.min(...moho) - 8;
-    const exportPlotW = 1600 - 72 - Math.max(46, (1600 - 72) * 0.08) - Math.max(12, (1600 - 72) * 0.02);
+    const exportPlotW = 1600 - 88 - Math.max(46, (1600 - 88) * 0.08) - Math.max(18, (1600 - 88) * 0.028);
     const exportH = 980 - 188;
     const exportPadT = Math.max(22, exportH * 0.09);
-    const exportGap = Math.max(16, exportH * 0.045);
+    const exportGap = Math.max(28, exportH * 0.078);
     const exportPadB = Math.max(22, exportH * 0.055);
     const exportTopH = (exportH - exportPadT - exportPadB - exportGap) * 0.42;
     const exportBotH = exportH - (exportPadT + exportTopH + exportGap) - exportPadB;
@@ -329,7 +329,7 @@ export class TransectPanel {
     ctx.stroke();
 
     ctx.font = `${legendFontPx}px ui-monospace, monospace`;
-    const titleY = Math.max(11, botY - 8);
+    const titleY = Math.max(11, botY - Math.max(16, h * 0.034));
     const legendY = legendSameRow ? titleY : botY + botH + Math.max(12, legendFontPx + 2);
     const legendX = legendSameRow ? padL + plotW - legendW : padL;
     ctx.fillStyle = "#c4a574";
@@ -341,7 +341,9 @@ export class TransectPanel {
 
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText("0 km", padL, h - 6);
-    ctx.fillText(`${distMax.toFixed(0)} km`, padL + plotW - 52, h - 6);
+    const endLabel = `${distMax.toFixed(0)} km`;
+    const endLabelW = ctx.measureText(endLabel).width;
+    ctx.fillText(endLabel, Math.max(padL, padL + plotW - endLabelW), h - 6);
 
     if (showHover && this.hoverIndex != null) {
       const sample = this.samples[this.hoverIndex];
@@ -370,7 +372,8 @@ export class TransectPanel {
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = "#d5e4ef";
     ctx.font = `${Math.max(11, chartH * 0.038)}px ui-monospace, monospace`;
-    ctx.fillText(title, x, Math.max(11, y - 8));
+    const titleLift = title.startsWith("Topography") ? Math.max(16, chartH * 0.034) : 8;
+    ctx.fillText(title, x, Math.max(11, y - titleLift));
     ctx.fillStyle = "#8aa0b5";
     ctx.fillText(top, 6, y + 10);
     ctx.fillText(bottom, 6, y + h);

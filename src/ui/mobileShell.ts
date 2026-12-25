@@ -168,7 +168,7 @@ export function mobileTabNodes(tab: MobileTab): HTMLElement[] {
     return [byId("radar-block"), byId("radar-panel")].filter((el): el is HTMLElement => Boolean(el));
   }
   if (tab === "tour") {
-    return [byId("tour")].filter((el): el is HTMLElement => Boolean(el));
+    return [];
   }
   return [byId("astro-block"), byId("time-scrubber")].filter((el): el is HTMLElement => Boolean(el));
 }

@@ -16,3 +16,9 @@ export function orbitMinDistance(mobile: boolean, closeFly = false): number {
   if (mobile) return closeFly ? 1.32 : 1.42;
   return closeFly ? 0.18 : 1.12;
 }
+
+/** Event fly-to distance. Mobile stays far enough to keep the lunar horizon readable. */
+export function eventFlyDistance(mobile: boolean, deep = false): number {
+  if (mobile) return deep ? 3.55 : 3.35;
+  return deep ? 2.4 : 2.05;
+}
