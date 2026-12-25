@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogOnlyBadge, sortEventsRecordedFirst, stationInspectTitle } from "../src/ui/catalogView.ts";
 import { cullOverlappingLabels, labelPriority } from "../src/ui/labelCull.ts";
-import { fullMoonCameraDistance, orbitMinDistance } from "../src/ui/cameraFrame.ts";
+import { eventFlyDistance, fullMoonCameraDistance, orbitMinDistance } from "../src/ui/cameraFrame.ts";
 import { craftSpeedKmS, formatCraftTelemetry } from "../src/ui/craftKinematics.ts";
 import { staggerLabelOffsets, travelDeltaMax } from "../src/ui/travelPlot.ts";
 import { liveBadgeCopy } from "../src/ui/timeScrubber.ts";
@@ -55,6 +55,8 @@ test("portrait cameras pull back far enough to frame the full Moon disk", () => 
   assert.equal(orbitMinDistance(true), 1.42);
   assert.ok(orbitMinDistance(true, true) > 1.2);
   assert.equal(orbitMinDistance(false), 1.12);
+  assert.ok(eventFlyDistance(true) > eventFlyDistance(false));
+  assert.ok(eventFlyDistance(true) >= 2.7);
 });
 
 test("T-Δ axis auto-scales to station distances unless Full 180° is on", () => {

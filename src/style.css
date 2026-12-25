@@ -26,6 +26,7 @@ button {
 button.active, button:hover { border-color: var(--accent); color: white; }
 #moon-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.map-label.craft { pointer-events: auto; cursor: pointer; }
 .map-label {
   position: absolute;
   left: 0; top: 0;
@@ -233,10 +234,25 @@ body.radar-docked .panel.right {
   display: block; width: 100%; padding: 0; border: 0; background: transparent; border-radius: 8px;
 }
 .radar-lightbox {
-  width: min(96vw, 1400px); max-width: 96vw; max-height: 94vh;
-  padding: 0.6rem; background: #05070c;
+  width: min(96vw, 1400px); max-width: 96vw;
+  max-height: min(94vh, calc(100vh - 1.2rem));
+  padding: 0.7rem 0.85rem 0.95rem; background: #05070c;
+  overflow: auto;
 }
-.radar-lightbox img { width: 100%; height: auto; max-height: 86vh; object-fit: contain; display: block; }
+.radar-lightbox img {
+  width: 100%; height: auto;
+  max-height: min(72vh, calc(100vh - 9.5rem));
+  object-fit: contain; display: block;
+}
+.radar-lightbox-caption {
+  margin: 0.5rem 0.1rem 0.1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .radar-lightbox button {
   position: absolute; top: 0.45rem; right: 0.45rem; width: 2rem; height: 2rem; padding: 0;
 }
@@ -635,9 +651,36 @@ dialog h3 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
   body.mobile-sheet-expanded .reset-view {
     bottom: calc(56px + min(72vh, calc(100vh - 7.5rem)) + env(safe-area-inset-bottom, 0px) + 0.45rem);
   }
-  .panel.left, .panel.right, .player, .radar-panel, .transect-panel, .radar-chip, .transect-chip, .mobile-tour-bar {
+  .panel.left, .panel.right, .player, .radar-panel, .transect-panel, .radar-chip, .transect-chip {
     display: none !important;
   }
+  .mobile-tour-bar:not([hidden]) {
+    display: flex;
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    top: calc(52px + env(safe-area-inset-top, 0px));
+    z-index: 14;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.55rem;
+    background: rgba(8, 12, 18, 0.92);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+  }
+  .mobile-tour-copy { min-width: 0; flex: 1; }
+  .mobile-tour-copy .player-kicker { font-size: 0.62rem; }
+  .mobile-tour-copy strong {
+    display: block;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-tour-actions { display: flex; gap: 0.28rem; flex: 0 0 auto; }
+  .mobile-tour-actions button { padding: 0.22rem 0.5rem; font-size: 0.72rem; min-height: 36px; }
   .mobile-sheet .player,
   .mobile-sheet .radar-panel:not([hidden]),
   .mobile-sheet .transect-panel:not([hidden]) { display: block !important; }
@@ -757,4 +800,30 @@ body.presentation .share-toast {
 body.presentation .presentation-exit:not([hidden]) {
   display: inline-flex;
   align-items: center;
+}
+@media (min-width: 768px) {
+  body.presentation.tour-active .panel.left {
+    display: block !important;
+    top: auto;
+    bottom: 1.15rem;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(740px, calc(100vw - 2rem));
+    height: auto;
+    max-height: min(36vh, 280px);
+    overflow: auto;
+    z-index: 28;
+  }
+  body.presentation.tour-active .panel.left .rail-head,
+  body.presentation.tour-active #desktop-tour-time > h2,
+  body.presentation.tour-active #desktop-tour-time > :not(#tour),
+  body.presentation.tour-active .panel.left .panel-body > :not(#desktop-tour-time) {
+    display: none !important;
+  }
+}
+@media (max-width: 767px) {
+  body.presentation.tour-active .mobile-tour-bar:not([hidden]) {
+    display: flex !important;
+  }
 }

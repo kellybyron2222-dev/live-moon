@@ -1998,6 +1998,7 @@ export class MoonScene {
     if (!el) {
       el = document.createElement("div");
       el.className = `map-label ${cls}`;
+      el.dataset.labelId = id;
       this.labelRoot.appendChild(el);
       this.labelNodes.set(id, el);
     }

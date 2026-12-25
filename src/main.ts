@@ -43,6 +43,7 @@ import {
   type TransectSample,
 } from "./geophysics/transect";
 import { cameraDistanceForAltitude, MoonScene } from "./scene";
+import { eventFlyDistance } from "./ui/cameraFrame";
 import { SeismogramView, type DockMode } from "./seismogram";
 import { MobileShell, mobileTabNodes, type MobileTab } from "./ui/mobileShell";
 import { isTypingTarget, renderShortcutsList } from "./ui/shortcuts";
@@ -263,6 +264,12 @@ function openMobileTab(tab: MobileTab): void {
 
 function toggleMobileTab(tab: MobileTab): void {
   if (!mobileShell) return;
+  if (tab === "tour") {
+    mobileShell.close();
+    if (tourActive) exitTour();
+    else void applyTourStop(0);
+    return;
+  }
   if (mobileShell.activeTab() === tab) {
     mobileShell.close();
     if (tab === "time") timeScrubber?.setOpen(false);
@@ -657,12 +664,13 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
   $("inspect").textContent = `${event.notes} ${depth}`.trim();
   if (fly && event.lat != null && event.lon != null) {
     setFollowEarth(false);
-    scene.flyToLatLon(event.lat, event.lon, (event.depthKm ?? 0) > 200 ? 2.4 : 2.05);
+    scene.flyToLatLon(event.lat, event.lon, eventFlyDistance(isMobileLayout(), (event.depthKm ?? 0) > 200));
   }
   traces = [];
   if (event.recordings.length === 0) {
     seismogram.setEvent(event);
     seismogram.setTraces([]);
+    scheduleSeismogramResize();
     scene.setSelectedSeismic(event, []);
     setText("trace-label", "No archived waveform for this catalog event");
     setText("audio-label", "No recording");
@@ -674,6 +682,7 @@ async function selectEvent(event: MoonEvent, fly: boolean): Promise<void> {
     seismogram.setEvent(event);
     seismogram.setStations(catalog.stations);
     seismogram.setTraces(traces);
+    scheduleSeismogramResize();
     scene.setSelectedSeismic(event, traces);
     if (raysOn) scene.setRaysEnabled(true);
     void refreshSpectrogram();
@@ -707,7 +716,7 @@ async function playSelected(): Promise<void> {
   replayDuration = primary.audioDurationS || 19.5;
   setFollowEarth(false);
   if (selected.lat != null && selected.lon != null) {
-    scene.flyToLatLon(selected.lat, selected.lon, 2.05);
+    scene.flyToLatLon(selected.lat, selected.lon, eventFlyDistance(isMobileLayout(), (selected.depthKm ?? 0) > 200));
   }
   setText("audio-label", "Starting historic Apollo recording…");
   try {
@@ -1085,6 +1094,7 @@ function inspectIlsa(id: string): void {
 async function setIlsaVisible(on: boolean, fly: boolean): Promise<void> {
   if (on) await ensureIlsaLoaded();
   ilsaOn = on && Boolean(ilsa);
+  if (ilsaOn) closeRadarPanel();
   renderIlsaPanel();
   if (ilsaOn) {
     if (!missionsOn) setMissionsVisible(true);
@@ -1093,7 +1103,10 @@ async function setIlsaVisible(on: boolean, fly: boolean): Promise<void> {
       setFollowEarth(false);
       scene.flyToLatLon(ilsa.lat, ilsa.lon, 1.85);
     }
-    requestAnimationFrame(() => $("ilsa-john-note").scrollIntoView({ block: "center" }));
+    requestAnimationFrame(() => {
+      const heading = $("toggle-ilsa").closest("label")?.previousElementSibling;
+      (heading ?? $("ilsa-panel")).scrollIntoView({ block: "start" });
+    });
   }
   history.replaceState(null, "", currentShareUrl());
 }
@@ -1259,7 +1272,17 @@ function renderTour(): void {
 
 function syncMobileTourBar(): void {
   const bar = document.getElementById("mobile-tour-bar");
-  if (bar) bar.hidden = true;
+  if (!bar) return;
+  const show = tourActive && isMobileLayout() && Boolean(tour[tourIndex]);
+  bar.hidden = !show;
+  if (!show) return;
+  const stop = tour[tourIndex];
+  setText("mobile-tour-kicker", `${tourIndex + 1} / ${tour.length}`);
+  setText("mobile-tour-title", stop.title);
+  const prev = $("btn-mobile-tour-prev") as HTMLButtonElement;
+  const next = $("btn-mobile-tour-next") as HTMLButtonElement;
+  prev.disabled = tourIndex <= 0;
+  next.textContent = tourIndex >= tour.length - 1 ? "Finish" : "Next";
 }
 
 function resolveTourIndex(token: string): number {
@@ -1313,7 +1336,7 @@ async function applyTourStop(index: number): Promise<void> {
     const fss = missionsFile?.missions.find((m) => m.id === "fss");
     if (fss) showMissionCard(fss, false);
   }
-  if (isMobileLayout()) openMobileTab("tour");
+  if (isMobileLayout()) mobileShell?.close();
   history.replaceState(null, "", currentShareUrl());
 }
 
@@ -1447,6 +1470,14 @@ function syncPlayerChrome(): void {
   document.body.classList.toggle("player-collapsed", collapsed);
   const chip = document.getElementById("player-chip");
   if (chip) chip.hidden = !collapsed;
+  if (!collapsed) scheduleSeismogramResize();
+}
+
+function scheduleSeismogramResize(): void {
+  requestAnimationFrame(() => {
+    seismogram.resize();
+    requestAnimationFrame(() => seismogram.resize());
+  });
 }
 
 function showPickToast(message: string): void {
@@ -1487,6 +1518,7 @@ function openRadarLightbox(): void {
   const img = $("radar-lightbox-image") as HTMLImageElement;
   img.src = src;
   img.alt = ($("radar-image") as HTMLImageElement).alt;
+  setText("radar-lightbox-caption", $("radar-caption").textContent ?? "");
   radarLightboxOpen = true;
   if (!dialog.open) dialog.showModal();
 }
@@ -1684,7 +1716,33 @@ function onGlobalKeydown(ev: KeyboardEvent): void {
   if (key === "h") {
     ev.preventDefault();
     setPresentation(!presentationOn);
+    return;
   }
+  if (tourActive && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+    ev.preventDefault();
+    if (ev.key === "ArrowRight") tourNext();
+    else tourPrev();
+  }
+}
+
+function resetViewAndCutaway(): void {
+  const input = $("cutaway") as HTMLInputElement;
+  input.value = "0";
+  scene.setCutaway(0);
+  renderInteriorLegend();
+  scene.resetView();
+  history.replaceState(null, "", currentShareUrl());
+}
+
+function inspectCraft(id: string, fallbackLabel = id, fallbackDetail = ""): void {
+  const craft = ephem?.craft.find((c) => c.key === id);
+  const fix = scene.craftFixes.find((item) => item.key === id);
+  const detail = fix ? formatCraftTelemetry(fix.altKm, fix.speedKmS) : fallbackDetail;
+  const text = craft ? `${craft.name} (${craft.id}): ${detail}` : `${fallbackLabel}: ${detail}`;
+  selectedPickId = `craft-${id}`;
+  scene.setLabelFocus(hoveredPickId, selectedPickId);
+  $("inspect").textContent = text;
+  showPickToast(text);
 }
 
 function bindUi(): void {
@@ -1850,14 +1908,14 @@ function bindUi(): void {
   });
   $("btn-more-reset").addEventListener("click", () => {
     setMoreMenuOpen(false);
-    scene.resetView();
+    resetViewAndCutaway();
   });
   $("btn-more-credits").addEventListener("click", () => {
     setMoreMenuOpen(false);
     renderCredits(credits);
     ($("credits") as HTMLDialogElement).showModal();
   });
-  $("btn-reset-view").addEventListener("click", () => scene.resetView());
+  $("btn-reset-view").addEventListener("click", () => resetViewAndCutaway());
   $("type-filters").addEventListener("click", (ev) => {
     const btn = (ev.target as HTMLElement).closest("button");
     if (!btn?.dataset.type) return;
@@ -1910,6 +1968,9 @@ function bindUi(): void {
   $("btn-tour-prev").addEventListener("click", () => tourPrev());
   $("btn-tour-next").addEventListener("click", () => tourNext());
   $("btn-tour-exit").addEventListener("click", () => exitTour());
+  $("btn-mobile-tour-prev").addEventListener("click", () => tourPrev());
+  $("btn-mobile-tour-next").addEventListener("click", () => tourNext());
+  $("btn-mobile-tour-exit").addEventListener("click", () => exitTour());
   $("btn-player-close").addEventListener("click", () => {
     playerUserCollapsed = true;
     syncPlayerChrome();
@@ -1921,7 +1982,7 @@ function bindUi(): void {
     }
     playerUserCollapsed = false;
     syncPlayerChrome();
-    seismogram.resize();
+    scheduleSeismogramResize();
   });
   $("mobile-hint")?.addEventListener("click", () => dismissMobileHint());
   $("btn-travel-full").addEventListener("click", () => {
@@ -2046,12 +2107,7 @@ function bindUi(): void {
       if (event) void selectEvent(event, true);
     }
     if (pick.kind === "craft") {
-      const craft = ephem?.craft.find((c) => c.key === pick.id);
-      const fix = scene.craftFixes.find((item) => item.key === pick.id);
-      const detail = fix ? formatCraftTelemetry(fix.altKm, fix.speedKmS) : pick.detail;
-      const text = craft ? `${craft.name} (${craft.id}): ${detail}` : `${pick.label}: ${detail}`;
-      $("inspect").textContent = text;
-      showPickToast(text);
+      inspectCraft(pick.id, pick.label, pick.detail);
     }
     if (pick.kind === "mission") {
       const mission = missionsFile?.missions.find((m) => m.id === pick.id);
@@ -2090,6 +2146,21 @@ function bindUi(): void {
     seismogram.resize();
     transectPanel.resize();
     syncMobileTourBar();
+  });
+  const waveformHost = $("player");
+  const waveformObserver = new ResizeObserver(() => {
+    if (waveformHost.classList.contains("collapsed")) return;
+    seismogram.resize();
+  });
+  waveformObserver.observe(waveformHost);
+  waveformObserver.observe($("seismogram"));
+  labels.addEventListener("click", (ev) => {
+    const label = (ev.target as HTMLElement | null)?.closest<HTMLElement>(".map-label.craft");
+    const id = label?.dataset.labelId?.replace(/^craft-/, "");
+    if (!id) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    inspectCraft(id, label?.textContent ?? id);
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -2157,7 +2228,7 @@ async function applyQuery(): Promise<void> {
     if (a && b) await applyTransect("custom", a, b, true);
   }
   if (isMobileLayout()) {
-    if (q.get("tour")) openMobileTab("tour");
+    if (q.get("tour")) mobileShell?.close();
     else if (transectQ) openMobileTab("gravity");
     else if (q.get("radar") === "1" || q.get("radar") === "ce3" || q.get("radar") === "ce5" || q.get("kaguya")) openMobileTab("radar");
     else if (q.get("ilsa") === "1" || q.get("event")) openMobileTab("seismic");
